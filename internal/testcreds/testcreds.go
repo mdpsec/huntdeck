@@ -49,8 +49,19 @@ const (
 	// platform's website included.
 	readTimeout = 2 * time.Minute
 	// claimBackoff is how long a claim that found none left (or failed)
-	// isn't tried again on its own.
-	claimBackoff = 24 * time.Hour
+	// isn't tried again on its own: about a day (less than one, so the
+	// daily pass gets to it).
+	claimBackoff = 20 * time.Hour
+	// giveUpAfter is how long HuntDeck keeps trying, daily, to claim a set
+	// it doesn't get, before it stops asking on its own: until the
+	// platform shows something new (more sets, a top-up) or the user
+	// presses Check now.
+	giveUpAfter = 7 * 24 * time.Hour
+	// quietFor is how long a program's test credentials go without
+	// anything happening before the daily pass reads it only weekly.
+	quietFor = 7 * 24 * time.Hour
+	// quietEvery is how often the daily pass reads a quiet program.
+	quietEvery = 7*24*time.Hour - 4*time.Hour
 	// requestAgain is how long after HuntDeck requested a set (and none
 	// came) it requests again.
 	requestAgain = 30 * 24 * time.Hour
@@ -81,6 +92,7 @@ const (
 	ActionNoneLeft    = "none_left"    // a claim found the pool empty
 	ActionNeedsManual = "needs_manual" // the inquiry asks for more than HuntDeck sends
 	ActionFailed      = "failed"       // the platform refused (ActionNote says why)
+	ActionGaveUp      = "gave_up"      // a week of daily claims got no set: HuntDeck stopped asking on its own
 )
 
 // Statuses (Credential.Status).
@@ -95,6 +107,7 @@ const (
 	StatusRequestable  = "requestable"    // none left; one can be requested
 	StatusNoneLeft     = "none_left"      // none left to claim, nothing to ask
 	StatusNotOffered   = "not_offered"    // the entry no longer hands any out
+	StatusGaveUp       = "gave_up"        // sets shown as left, but a week of daily claims got none: HuntDeck stopped asking
 )
 
 // Options configure a Keeper.
@@ -149,10 +162,14 @@ type Credential struct {
 	AskedWith          string
 	Action, ActionNote string
 	ActionAt           *time.Time
-	ClaimedAt          *time.Time
-	FirstSeenAt        time.Time
-	FetchedAt          time.Time
-	ChangedAt, GoneAt  *time.Time
+	// Tries counts the claims in a row that got no set; GaveUpAt is when
+	// HuntDeck stopped trying on its own.
+	Tries             int
+	GaveUpAt          *time.Time
+	ClaimedAt         *time.Time
+	FirstSeenAt       time.Time
+	FetchedAt         time.Time
+	ChangedAt, GoneAt *time.Time
 }
 
 // View is a program's test credentials.
@@ -194,7 +211,16 @@ type sealed struct {
 func (k *Keeper) Get(ctx context.Context, platformName, handle string, refresh, ask bool) (View, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return k.get(ctx, platformName, handle, refresh, ask)
+	return k.get(ctx, platformName, handle, refresh, ask, false)
+}
+
+// Check reads a program's test credentials from the platform now and asks
+// for them by the rules, trying once more where HuntDeck stopped asking or
+// is waiting a day before trying again (the user pressed Check now).
+func (k *Keeper) Check(ctx context.Context, platformName, handle string) (View, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.get(ctx, platformName, handle, true, true, true)
 }
 
 // Stored returns a program's test credentials as stored, without asking
@@ -269,7 +295,7 @@ func (k *Keeper) refresh(ctx context.Context, s *state) error {
 	return nil
 }
 
-func (k *Keeper) get(ctx context.Context, platformName, handle string, refresh, ask bool) (View, error) {
+func (k *Keeper) get(ctx context.Context, platformName, handle string, refresh, ask, force bool) (View, error) {
 	s, err := k.load(ctx, platformName, handle)
 	if err != nil {
 		return View{}, err
@@ -289,12 +315,12 @@ func (k *Keeper) get(ctx context.Context, platformName, handle string, refresh, 
 		}
 	}
 	if ask && s.read.Error == "" {
-		if plan := k.plan(s, now); len(plan) > 0 && !s.fresh { // act on what the platform says now
+		if plan := k.plan(s, now, force); len(plan) > 0 && !s.fresh { // act on what the platform says now
 			if err := k.refresh(ctx, s); err != nil {
 				return v, err
 			}
 		}
-		if v.Actions, err = k.act(ctx, s); err != nil {
+		if v.Actions, err = k.act(ctx, s, force); err != nil {
 			return v, err
 		}
 	}
@@ -308,8 +334,9 @@ type step struct {
 	note   string
 }
 
-// plan is what the rules would do about s's entries now.
-func (k *Keeper) plan(s *state, now time.Time) []step {
+// plan is what the rules would do about s's entries now; force tries a
+// claim HuntDeck stopped trying, or is waiting to try again.
+func (k *Keeper) plan(s *state, now time.Time, force bool) []step {
 	var out []step
 	for i, r := range s.rows {
 		recent := func(action string, within time.Duration) bool {
@@ -320,7 +347,13 @@ func (k *Keeper) plan(s *state, now time.Time) []step {
 		switch {
 		case !r.Offered:
 		case (left && !hasSet) || (r.TopUp && r.Held && !r.Asked):
-			if !recent(ActionNoneLeft, claimBackoff) && !recent(ActionFailed, claimBackoff) {
+			switch {
+			case force:
+				out = append(out, step{i: i, action: "claim"})
+			case r.GaveUpAt != nil:
+			case r.TriesSince != nil && now.Sub(*r.TriesSince) >= giveUpAfter:
+				out = append(out, step{i: i, action: ActionGaveUp})
+			case !recent(ActionNoneLeft, claimBackoff) && !recent(ActionFailed, claimBackoff):
 				out = append(out, step{i: i, action: "claim"})
 			}
 		case hasSet:
@@ -329,11 +362,11 @@ func (k *Keeper) plan(s *state, now time.Time) []step {
 				if r.Action != ActionNeedsManual || r.ActionNote != why {
 					out = append(out, step{i: i, action: ActionNeedsManual, note: why})
 				}
-			} else if !recent(ActionFailed, claimBackoff) {
+			} else if force || !recent(ActionFailed, claimBackoff) {
 				out = append(out, step{i: i, action: "answer"})
 			}
 		case r.Requestable && !r.Asked && !left && s.asker != nil:
-			if !recent(ActionRequested, requestAgain) && !recent(ActionFailed, claimBackoff) {
+			if !recent(ActionRequested, requestAgain) && (force || !recent(ActionFailed, claimBackoff)) {
 				out = append(out, step{i: i, action: "request"})
 			}
 		}
@@ -343,9 +376,9 @@ func (k *Keeper) plan(s *state, now time.Time) []step {
 
 // act carries out the plan for s, records each outcome on its entry and,
 // if anything was sent, reads the program again to see what came of it.
-func (k *Keeper) act(ctx context.Context, s *state) ([]Action, error) {
+func (k *Keeper) act(ctx context.Context, s *state, force bool) ([]Action, error) {
 	now := k.now().UTC().Truncate(time.Millisecond)
-	plan := k.plan(s, now)
+	plan := k.plan(s, now, force)
 	if len(plan) == 0 {
 		return nil, nil
 	}
@@ -369,6 +402,7 @@ func (k *Keeper) act(ctx context.Context, s *state) ([]Action, error) {
 			default:
 				a.Action = ActionClaimed
 			}
+			countTry(r, a.Action == ActionClaimed, now)
 		case "answer":
 			aliases := s.asker.TestCredentialAliases(s.prog.Handle, now)
 			if len(aliases) < 2 {
@@ -391,6 +425,10 @@ func (k *Keeper) act(ctx context.Context, s *state) ([]Action, error) {
 			}
 		case ActionNeedsManual:
 			a.Action, a.Note = ActionNeedsManual, st.note
+		case ActionGaveUp:
+			a.Action = ActionGaveUp
+			a.Note = fmt.Sprintf("no set after %d daily tries over a week: HuntDeck stopped asking (it asks again when the platform shows more, or on Check now)", r.Tries)
+			r.GaveUpAt = &now
 		}
 		cancel()
 		r.Action, r.ActionNote, r.ActionAt = a.Action, a.Note, &now
@@ -424,7 +462,7 @@ func (k *Keeper) Claim(ctx context.Context, platformName, handle, scope string, 
 	if _, ok := k.fetcher(platformName); !ok {
 		return View{}, ErrUnsupported
 	}
-	v, err := k.get(ctx, platformName, handle, true, false)
+	v, err := k.get(ctx, platformName, handle, true, false, false)
 	if err != nil {
 		return v, err
 	}
@@ -479,6 +517,7 @@ func (k *Keeper) Claim(ctx context.Context, platformName, handle, scope string, 
 				if errors.Is(err, platform.ErrNoneLeft) {
 					s.rows[i].Action, s.rows[i].ActionNote = ActionNoneLeft, "the pool had none left"
 				}
+				countTry(&s.rows[i], false, now)
 			}
 		}
 		_ = k.store.SaveTestCredentials(context.WithoutCancel(ctx), s.prog.ID, s.rows, now)
@@ -492,6 +531,7 @@ func (k *Keeper) Claim(ctx context.Context, platformName, handle, scope string, 
 	for i := range s.rows {
 		if s.rows[i].ScopeID == target.ScopeID {
 			s.rows[i].Action, s.rows[i].ActionAt, s.rows[i].ActionNote = ActionClaimed, &now, ""
+			countTry(&s.rows[i], true, now)
 		}
 	}
 	if err := k.store.SaveTestCredentials(context.WithoutCancel(ctx), s.prog.ID, s.rows, now); err != nil {
@@ -507,7 +547,11 @@ func (k *Keeper) Claim(ctx context.Context, platformName, handle, scope string, 
 // PassResult counts what a daily pass did.
 type PassResult struct {
 	Programs, Read, Failed int
-	Actions                map[string]int // by Action constant
+	// Quiet counts the programs not read because nothing has happened to
+	// their test credentials for a week and they were read in the last
+	// one.
+	Quiet   int
+	Actions map[string]int // by Action constant
 }
 
 // passTargets are the platforms the daily pass covers, and which of their
@@ -523,7 +567,8 @@ var passTargets = []passTarget{
 type passTarget struct{ platform, which string }
 
 // AutoAll is the daily pass: it reads each candidate program not read in
-// the last passEvery, and asks for credentials by the package's rules.
+// the last passEvery (a quiet one, where nothing has happened for
+// quietFor, only weekly), and asks for credentials by the package's rules.
 func (k *Keeper) AutoAll(ctx context.Context) PassResult { return k.autoAll(ctx, passTargets) }
 
 func (k *Keeper) autoAll(ctx context.Context, targets []passTarget) PassResult {
@@ -545,8 +590,15 @@ func (k *Keeper) autoAll(ctx context.Context, targets []passTarget) PassResult {
 				break
 			}
 			res.Programs++
-			if p.FetchedAt != nil && k.now().Sub(*p.FetchedAt) < passEvery {
-				continue
+			if now := k.now(); p.FetchedAt != nil {
+				since := now.Sub(*p.FetchedAt)
+				if since < passEvery {
+					continue
+				}
+				if quiet := p.ActiveAt == nil || now.Sub(*p.ActiveAt) >= quietFor; quiet && since < quietEvery {
+					res.Quiet++
+					continue
+				}
 			}
 			v, err := k.Get(ctx, t.platform, p.Handle, true, true)
 			if err != nil || v.Error != "" {
@@ -657,7 +709,11 @@ func (k *Keeper) save(ctx context.Context, programID int64, rows []store.TestCre
 		r := store.TestCredentialRow{ScopeID: tc.ScopeID, Scope: tc.Scope, Offered: tc.Offered, Held: tc.Held, Revoked: tc.Revoked,
 			Inquiry: tc.Inquiry, Instructions: tc.Instructions, FirstSeenAt: prev.FirstSeenAt, FetchedAt: now, ChangedAt: prev.ChangedAt,
 			Available: tc.Available, TopUp: tc.TopUp, InquiryID: tc.InquiryID, Requestable: tc.Requestable, Asked: tc.Asked,
-			AskedAt: tc.AskedAt, AskedWith: prev.AskedWith, Action: prev.Action, ActionAt: prev.ActionAt, ActionNote: prev.ActionNote}
+			AskedAt: tc.AskedAt, AskedWith: prev.AskedWith, Action: prev.Action, ActionAt: prev.ActionAt, ActionNote: prev.ActionNote,
+			Tries: prev.Tries, TriesSince: prev.TriesSince, GaveUpAt: prev.GaveUpAt}
+		if had && (prev.Tries > 0 || prev.GaveUpAt != nil) && showsMore(prev, tc) {
+			r.Tries, r.TriesSince, r.GaveUpAt = 0, nil, nil
+		}
 		if r.AskedAt == nil {
 			r.AskedAt = prev.AskedAt
 		}
@@ -709,6 +765,27 @@ func (k *Keeper) save(ctx context.Context, programID int64, rows []store.TestCre
 	return out, nil
 }
 
+// countTry records a claim: one that got a set ends the run of tries (and
+// any giving up); one that didn't counts, from the first.
+func countTry(r *store.TestCredentialRow, got bool, now time.Time) {
+	if got {
+		r.Tries, r.TriesSince, r.GaveUpAt = 0, nil, nil
+		return
+	}
+	r.Tries++
+	if r.TriesSince == nil {
+		r.TriesSince = &now
+	}
+}
+
+// showsMore says the platform shows something new for an entry: more sets
+// left, a top-up offered, or a set held (or another one): reason to try
+// claiming again after giving up.
+func showsMore(prev store.TestCredentialRow, tc platform.TestCredential) bool {
+	more := tc.Available != nil && *tc.Available > 0 && (prev.Available == nil || *tc.Available > *prev.Available)
+	return more || (tc.TopUp && !prev.TopUp) || (tc.Held && (!prev.Held || tc.ID != prev.CredentialID))
+}
+
 func firstTime(t *time.Time, now time.Time) *time.Time {
 	if t != nil {
 		return t
@@ -728,7 +805,8 @@ func (k *Keeper) view(v View, s *state) (View, error) {
 		c := Credential{Scope: r.Scope, ScopeID: r.ScopeID, Offered: r.Offered, Held: r.Held, Revoked: r.Revoked, CredentialID: r.CredentialID,
 			Inquiry: r.Inquiry, Instructions: r.Instructions, ClaimedAt: r.ClaimedAt, FirstSeenAt: r.FirstSeenAt, FetchedAt: r.FetchedAt,
 			ChangedAt: r.ChangedAt, GoneAt: r.GoneAt, Available: r.Available, TopUp: r.TopUp, Requestable: r.Requestable,
-			Asked: r.Asked, AskedAt: r.AskedAt, AskedWith: r.AskedWith, Action: r.Action, ActionAt: r.ActionAt, ActionNote: r.ActionNote}
+			Asked: r.Asked, AskedAt: r.AskedAt, AskedWith: r.AskedWith, Action: r.Action, ActionAt: r.ActionAt, ActionNote: r.ActionNote,
+			Tries: r.Tries, GaveUpAt: r.GaveUpAt}
 		if r.Held && r.Sealed != "" {
 			sv, ok := k.openRow(s.prog.ID, r)
 			if !ok {
@@ -756,6 +834,8 @@ func status(c Credential) string {
 		return StatusHeld
 	case !c.Offered:
 		return StatusNotOffered
+	case left && c.GaveUpAt != nil:
+		return StatusGaveUp
 	case left:
 		return StatusAvailable
 	case c.Asked || c.Action == ActionAnswered || c.Action == ActionRequested:

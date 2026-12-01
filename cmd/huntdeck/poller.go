@@ -170,7 +170,7 @@ func runCredentialPass(ctx context.Context, log *slog.Logger, k *testcreds.Keepe
 		}
 		start := time.Now()
 		res := k.AutoAll(ctx)
-		log.Info("test credentials: daily pass done", "programs", res.Programs, "read", res.Read, "failed", res.Failed,
+		log.Info("test credentials: daily pass done", "programs", res.Programs, "read", res.Read, "quiet", res.Quiet, "failed", res.Failed,
 			"actions", res.Actions, "took", time.Since(start).Round(time.Second))
 		wait = credentialPassEvery
 	}

@@ -36,6 +36,11 @@ type TestCredentialRow struct {
 	Action      string // the last thing HuntDeck did about the entry
 	ActionAt    *time.Time
 	ActionNote  string
+	// Tries counts the claims in a row that got no set, since TriesSince;
+	// GaveUpAt is when HuntDeck stopped trying on its own.
+	Tries      int
+	TriesSince *time.Time
+	GaveUpAt   *time.Time
 }
 
 // TestCredentialRead is when a program's test credentials were last read
@@ -48,7 +53,8 @@ type TestCredentialRead struct {
 //nolint:gosec // G101: column names, not a credential
 const testCredentialCols = `scope_id, scope, offered, held, revoked, credential_id, COALESCE(sealed, ''),
 	inquiry, instructions, claimed_at, first_seen_at, fetched_at, changed_at, gone_at,
-	available, top_up, inquiry_id, requestable, asked, asked_at, asked_with, action, action_at, action_note`
+	available, top_up, inquiry_id, requestable, asked, asked_at, asked_with, action, action_at, action_note,
+	tries, tries_since, gave_up_at`
 
 // TestCredentials returns a program's stored test credentials, by scope
 // entry, and its last read.
@@ -68,16 +74,18 @@ func (s *Store) TestCredentials(ctx context.Context, programID int64) ([]TestCre
 	var out []TestCredentialRow
 	for rows.Next() {
 		var r TestCredentialRow
-		var claimed, changed, gone, askedAt, actionAt sql.NullString
+		var claimed, changed, gone, askedAt, actionAt, triesSince, gaveUp sql.NullString
 		var available sql.NullInt64
 		var first, at string
 		if err := rows.Scan(&r.ScopeID, &r.Scope, &r.Offered, &r.Held, &r.Revoked, &r.CredentialID, &r.Sealed,
 			&r.Inquiry, &r.Instructions, &claimed, &first, &at, &changed, &gone,
-			&available, &r.TopUp, &r.InquiryID, &r.Requestable, &r.Asked, &askedAt, &r.AskedWith, &r.Action, &actionAt, &r.ActionNote); err != nil {
+			&available, &r.TopUp, &r.InquiryID, &r.Requestable, &r.Asked, &askedAt, &r.AskedWith, &r.Action, &actionAt, &r.ActionNote,
+			&r.Tries, &triesSince, &gaveUp); err != nil {
 			return nil, read, err
 		}
 		r.ClaimedAt, r.ChangedAt, r.GoneAt = parseTSPtr(claimed), parseTSPtr(changed), parseTSPtr(gone)
 		r.AskedAt, r.ActionAt = parseTSPtr(askedAt), parseTSPtr(actionAt)
+		r.TriesSince, r.GaveUpAt = parseTSPtr(triesSince), parseTSPtr(gaveUp)
 		r.FirstSeenAt, r.FetchedAt = parseTS(first), parseTS(at)
 		if available.Valid {
 			n := int(available.Int64)
@@ -107,8 +115,9 @@ func (s *Store) SaveTestCredentials(ctx context.Context, programID int64, rows [
 			}
 			if _, err := t.tx.ExecContext(ctx, `INSERT INTO test_credentials (program_id, scope_id, scope, offered, held, revoked,
 				credential_id, sealed, inquiry, instructions, claimed_at, first_seen_at, fetched_at, changed_at, gone_at,
-				available, top_up, inquiry_id, requestable, asked, asked_at, asked_with, action, action_at, action_note)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				available, top_up, inquiry_id, requestable, asked, asked_at, asked_with, action, action_at, action_note,
+				tries, tries_since, gave_up_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (program_id, scope_id) DO UPDATE SET scope = excluded.scope, offered = excluded.offered,
 					held = excluded.held, revoked = excluded.revoked, credential_id = excluded.credential_id,
 					sealed = excluded.sealed, inquiry = excluded.inquiry, instructions = excluded.instructions,
@@ -116,10 +125,12 @@ func (s *Store) SaveTestCredentials(ctx context.Context, programID int64, rows [
 					changed_at = excluded.changed_at, gone_at = excluded.gone_at, available = excluded.available,
 					top_up = excluded.top_up, inquiry_id = excluded.inquiry_id, requestable = excluded.requestable,
 					asked = excluded.asked, asked_at = excluded.asked_at, asked_with = excluded.asked_with,
-					action = excluded.action, action_at = excluded.action_at, action_note = excluded.action_note`,
+					action = excluded.action, action_at = excluded.action_at, action_note = excluded.action_note,
+					tries = excluded.tries, tries_since = excluded.tries_since, gave_up_at = excluded.gave_up_at`,
 				programID, r.ScopeID, r.Scope, r.Offered, r.Held, r.Revoked, r.CredentialID, sealed, r.Inquiry, r.Instructions,
 				tsPtr(r.ClaimedAt), ts(first), ts(at), tsPtr(r.ChangedAt), tsPtr(r.GoneAt),
-				available, r.TopUp, r.InquiryID, r.Requestable, r.Asked, tsPtr(r.AskedAt), r.AskedWith, r.Action, tsPtr(r.ActionAt), r.ActionNote); err != nil {
+				available, r.TopUp, r.InquiryID, r.Requestable, r.Asked, tsPtr(r.AskedAt), r.AskedWith, r.Action, tsPtr(r.ActionAt), r.ActionNote,
+				r.Tries, tsPtr(r.TriesSince), tsPtr(r.GaveUpAt)); err != nil {
 				return fmt.Errorf("save test credentials: %w", err)
 			}
 		}
@@ -147,6 +158,11 @@ func (t *Tx) markTestCredentialRead(ctx context.Context, programID int64, at tim
 type TestCredentialProgram struct {
 	Handle    string
 	FetchedAt *time.Time // its last read
+	// ActiveAt is when something last happened to its test credentials:
+	// an entry seen first, its set changed, gone or claimed, HuntDeck
+	// asked (answered, requested), or began a run of claims that got no
+	// set; nil if nothing ever did.
+	ActiveAt *time.Time
 }
 
 // TestCredentialCandidates are the platform's programs whose test
@@ -166,7 +182,10 @@ func (s *Store) TestCredentialCandidates(ctx context.Context, platformName, whic
 		cond = "p.offers_bounty = 1"
 	}
 	//nolint:gosec // cond is one of the constants above
-	rows, err := s.db.R.QueryContext(ctx, `SELECT p.handle, r.fetched_at FROM programs p
+	rows, err := s.db.R.QueryContext(ctx, `SELECT p.handle, r.fetched_at,
+			(SELECT MAX(MAX(t.first_seen_at, COALESCE(t.changed_at, ''), COALESCE(t.gone_at, ''), COALESCE(t.claimed_at, ''),
+				COALESCE(t.asked_at, ''), COALESCE(t.tries_since, ''))) FROM test_credentials t WHERE t.program_id = p.id)
+		FROM programs p
 		LEFT JOIN test_credential_reads r ON r.program_id = p.id
 		WHERE p.platform = ? AND p.removed_at IS NULL AND p.state = 'open' AND p.ignored = 0 AND (`+cond+`
 			OR COALESCE(json_array_length(p.profile, '$.credential_scopes'), 0) > 0
@@ -179,11 +198,11 @@ func (s *Store) TestCredentialCandidates(ctx context.Context, platformName, whic
 	var out []TestCredentialProgram
 	for rows.Next() {
 		var p TestCredentialProgram
-		var at sql.NullString
-		if err := rows.Scan(&p.Handle, &at); err != nil {
+		var at, active sql.NullString
+		if err := rows.Scan(&p.Handle, &at, &active); err != nil {
 			return nil, err
 		}
-		p.FetchedAt = parseTSPtr(at)
+		p.FetchedAt, p.ActiveAt = parseTSPtr(at), parseTSPtr(active)
 		out = append(out, p)
 	}
 	return out, rows.Err()

@@ -48,6 +48,11 @@ func (k *stubKeeper) Stored(ctx context.Context, p, h string) (testcreds.View, e
 
 func (k *stubKeeper) Supports(string) bool { return true }
 
+func (k *stubKeeper) Check(_ context.Context, p, h string) (testcreds.View, error) {
+	k.asked = append(k.asked, fmt.Sprintf("check %s/%s", p, h))
+	return testcreds.View{}, nil
+}
+
 func (k *stubKeeper) Claim(_ context.Context, p, h, scope string, another bool) (testcreds.View, error) {
 	k.asked = append(k.asked, fmt.Sprintf("claim %s/%s scope=%s another=%v", p, h, scope, another))
 	if k.claimErr != nil {
@@ -179,7 +184,7 @@ func TestCredentialsTab(t *testing.T) {
 	// Check now reads and asks, then shows the tab.
 	res, _ = e.do(c, http.MethodPost, "/programs/fake/acme/credentials/check", nil, nil)
 	if loc := res.Header.Get("Location"); res.StatusCode != http.StatusSeeOther || loc != "/programs/fake/acme?tab=credentials&checked=1" ||
-		strings.Join(k.asked, "|") != "get fake/acme refresh=true ask=true" {
+		strings.Join(k.asked, "|") != "check fake/acme" {
 		t.Errorf("check now: %d %s, asked %v", res.StatusCode, loc, k.asked)
 	}
 	// Without a keeper (a read-only copy, or none): no tab, no check.

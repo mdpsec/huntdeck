@@ -63,11 +63,16 @@ and reads again to see what came back:
 `actions` says what the call did; each entry's `status` is where it stands
 (`held`, `held_no_values` when the program sends them by email, `revoked`,
 `available`, `pending` when asked and waiting, `needs_manual`, `inquiry`,
-`requestable`, `none_left`, `not_offered`) and `last_action` what HuntDeck
-last did about it. An empty pool isn't claimed from again for a day, a
-request isn't repeated for 30 days, and an inquiry is answered only once. A
-daily pass does the same for HackerOne's bounty programs and the Bugcrowd
-programs you're in, a program at most once a day.
+`requestable`, `none_left`, `not_offered`, `gave_up` when a week of claims
+got none) and `last_action` what HuntDeck
+last did about it. A claim that gets no set (the pool empty, or the
+platform refuses) is tried again at most once a day, and after a week of
+that HuntDeck stops asking on its own (`gave_up`), until the platform shows
+more sets or a top-up, or **Check now** on the program's Credentials tab
+tries again. A request isn't repeated for 30 days, and an inquiry is
+answered only once. A daily pass does the same for HackerOne's bounty
+programs and the Bugcrowd programs you're in: a program at most once a day,
+and once nothing has happened to its test credentials for a week, weekly.
 
 `accounts` reads each set you hold as logins, one item per login: HuntDeck
 groups HackerOne's named fields (`username1` with `password1`,

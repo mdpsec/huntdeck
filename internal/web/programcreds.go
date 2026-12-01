@@ -75,6 +75,7 @@ var credStatuses = map[string][3]string{
 	testcreds.StatusRequestable:  {"can request", "req", "None left: Check now requests a set"},
 	testcreds.StatusNoneLeft:     {"none left", "req", "None left to claim, and nothing to ask"},
 	testcreds.StatusNotOffered:   {"not offered", "removed", "The entry no longer hands any out"},
+	testcreds.StatusGaveUp:       {"stopped asking", "req", "Sets show as left, but a week of daily claims got none: HuntDeck stopped asking on its own. Check now tries again"},
 }
 
 // credActions label what HuntDeck last did about an entry.
@@ -85,6 +86,7 @@ var credActions = map[string]string{
 	testcreds.ActionNoneLeft:    "Tried to claim: none left",
 	testcreds.ActionNeedsManual: "Left for you",
 	testcreds.ActionFailed:      "Failed",
+	testcreds.ActionGaveUp:      "Stopped asking after a week",
 }
 
 var (
@@ -277,7 +279,8 @@ var credsMailStop = map[string]bool{"the": true, "bank": true, "group": true, "i
 	"private": true, "public": true, "program": true, "bounty": true, "security": true, "cloud": true, "team": true}
 
 // checkCreds reads the program's test credentials from the platform now
-// and asks for them by testcreds' rules ("Check now"), then shows the tab.
+// and asks for them by testcreds' rules ("Check now"), trying again where
+// HuntDeck stopped asking or is waiting a day, then shows the tab.
 func (s *server) checkCreds(w http.ResponseWriter, r *http.Request) {
 	if s.TestCredentials == nil {
 		s.renderError(w, r, http.StatusNotFound, "Page not found.")
@@ -290,7 +293,7 @@ func (s *server) checkCreds(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
 	to := programPath(p) + "?tab=credentials&checked=1"
-	if _, err := s.TestCredentials.Get(ctx, p.Platform, p.Handle, true, true); err != nil {
+	if _, err := s.TestCredentials.Check(ctx, p.Platform, p.Handle); err != nil {
 		// The read's failure is stored with the program's credentials when
 		// it got that far; the page says so.
 		s.Log.Warn("test credentials not checked", "platform", p.Platform, "program", p.Handle, "err", err)

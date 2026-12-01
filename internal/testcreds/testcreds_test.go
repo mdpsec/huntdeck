@@ -337,17 +337,59 @@ func TestEmptyPoolBacksOff(t *testing.T) {
 	np := noneLeftPlatform{e.p}
 	e.k.opts.Platforms = func(string) platform.Platform { return np }
 	ctx := context.Background()
+	claims := func() int {
+		e.p.mu.Lock()
+		defer e.p.mu.Unlock()
+		return len(e.p.claims)
+	}
 	v, err := e.k.Get(ctx, "fake", "acme", true, true)
 	if err != nil || len(v.Actions) != 1 || v.Actions[0].Action != ActionNoneLeft {
 		t.Fatalf("empty pool: %+v, %v", v.Actions, err)
 	}
-	e.now = e.now.Add(time.Hour)
-	if v, _ := e.k.Get(ctx, "fake", "acme", true, true); len(v.Actions) != 0 || len(e.p.claims) != 1 {
-		t.Errorf("claimed again within the day: %+v", v.Actions)
+	// Not again within the day, however often it's read and asked.
+	for range 3 {
+		e.now = e.now.Add(time.Hour)
+		if v, _ := e.k.Get(ctx, "fake", "acme", true, true); len(v.Actions) != 0 || claims() != 1 {
+			t.Fatalf("claimed again within the day: %+v (%d claims)", v.Actions, claims())
+		}
 	}
-	e.now = e.now.Add(claimBackoff)
-	if v, _ := e.k.Get(ctx, "fake", "acme", true, true); len(v.Actions) != 1 || len(e.p.claims) != 2 {
-		t.Errorf("not tried again after a day: %+v", v.Actions)
+	// Once a day for the week: 7 tries in all.
+	start := e.now.Add(-3 * time.Hour)
+	for day := 1; day < 7; day++ {
+		e.now = start.Add(time.Duration(day) * 24 * time.Hour)
+		if v, _ := e.k.Get(ctx, "fake", "acme", true, true); len(v.Actions) != 1 || claims() != day+1 {
+			t.Fatalf("day %d: %+v (%d claims)", day, v.Actions, claims())
+		}
+	}
+	// A week on: it stops asking, says so, and stays stopped.
+	e.now = start.Add(7 * 24 * time.Hour)
+	v, _ = e.k.Get(ctx, "fake", "acme", true, true)
+	if len(v.Actions) != 1 || v.Actions[0].Action != ActionGaveUp || claims() != 7 || !strings.Contains(v.Actions[0].Note, "7 daily tries") {
+		t.Fatalf("a week on: %+v (%d claims)", v.Actions, claims())
+	}
+	if c := find(t, v, "101"); c.Status != StatusGaveUp || c.GaveUpAt == nil || c.Tries != 7 {
+		t.Errorf("gave up: %+v", c)
+	}
+	for day := 8; day < 12; day++ {
+		e.now = start.Add(time.Duration(day) * 24 * time.Hour)
+		if v, _ := e.k.Get(ctx, "fake", "acme", true, true); len(v.Actions) != 0 || claims() != 7 {
+			t.Fatalf("day %d after giving up: %+v (%d claims)", day, v.Actions, claims())
+		}
+	}
+	// Check now tries once more, and stays stopped when that fails too.
+	if v, err := e.k.Check(ctx, "fake", "acme"); err != nil || claims() != 8 || find(t, v, "101").Status != StatusGaveUp {
+		t.Fatalf("check now: %+v, %v (%d claims)", v, err, claims())
+	}
+	// The platform shows more sets: it starts again.
+	e.p.mu.Lock()
+	tc := e.p.entries["101"]
+	tc.Available = ptr(3)
+	e.p.entries["101"] = tc
+	e.p.mu.Unlock()
+	e.now = e.now.Add(24 * time.Hour)
+	v, _ = e.k.Get(ctx, "fake", "acme", true, true)
+	if c := find(t, v, "101"); claims() != 9 || c.GaveUpAt != nil || c.Tries != 1 {
+		t.Errorf("more sets shown: %+v (%d claims)", c, claims())
 	}
 }
 
@@ -430,6 +472,22 @@ func TestDailyPass(t *testing.T) {
 	e.now = e.now.Add(passEvery)
 	if res := e.k.autoAll(ctx, []passTarget{{"fake", "any"}}); res.Programs != 2 || res.Read != 2 {
 		t.Errorf("pass over every program: %+v", res)
+	}
+	// Quiet a week on (nothing new, nothing asked): read weekly, not daily.
+	// Both programs now hold credentials HuntDeck read, so both are passed.
+	e.now = e.now.Add(quietFor)
+	if res := e.k.autoAll(ctx, targets); res.Read != 2 || res.Quiet != 0 {
+		t.Errorf("first pass once quiet: %+v", res)
+	}
+	for day := 1; day < 7; day++ {
+		e.now = e.now.Add(24 * time.Hour)
+		if res := e.k.autoAll(ctx, targets); res.Read != 0 || res.Quiet != 2 {
+			t.Errorf("quiet, day %d: %+v", day, res)
+		}
+	}
+	e.now = e.now.Add(24 * time.Hour)
+	if res := e.k.autoAll(ctx, targets); res.Read != 2 {
+		t.Errorf("quiet, a week on: %+v", res)
 	}
 	// A platform turned off is skipped.
 	e.k.opts.Enabled = func(string) bool { return false }

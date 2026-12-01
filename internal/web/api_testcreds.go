@@ -22,6 +22,7 @@ import (
 type TestCredentialKeeper interface {
 	Get(ctx context.Context, platform, handle string, refresh, ask bool) (testcreds.View, error)
 	Stored(ctx context.Context, platform, handle string) (testcreds.View, error)
+	Check(ctx context.Context, platform, handle string) (testcreds.View, error)
 	Supports(platform string) bool
 	Claim(ctx context.Context, platform, handle, scope string, another bool) (testcreds.View, error)
 }

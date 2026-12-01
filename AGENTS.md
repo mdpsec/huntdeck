@@ -154,7 +154,9 @@ to the container. If you couldn't run something, say so.
    cookies or `Authorization` headers (use the redacting logger and HTTP
    client). Fixtures in `testdata/` are sanitised: fake handles, fake domains
    (`example.com`, `*.example.net`), fake IDs; never real platform
-   responses. No telemetry, no CDN assets, no outbound calls except to
+   responses. No real program names (public ones included), handles, IDs or
+   hosts in code, tests, comments or docs: use made-up ones (acme, globex,
+   initech, umbrella, hooli). No telemetry, no CDN assets, no outbound calls except to
    configured platforms, notification channels, the user's HuntMail (and
    Cloudflare's API while HuntMail is set up) and the one-time starter-seed
    download.

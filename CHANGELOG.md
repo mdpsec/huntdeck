@@ -5,6 +5,14 @@ the API under `/api/v1` and `/api/v2`, the configuration variables and the
 database (upgraded in place on start) stay compatible within a major
 version.
 
+## v1.5.1 (2026-12-01)
+
+- Test credentials: a claim that gets no set is tried at most once a day,
+  and after a week HuntDeck stops asking on its own (status `gave_up`)
+  until the platform shows more sets or a top-up, or you press **Check
+  now**. The daily pass reads a program whose test credentials have had
+  nothing happen for a week only weekly.
+
 ## v1.5.0 (2026-12-01)
 
 - Invitations can be accepted as they come: Settings › Accounts › **Accept
