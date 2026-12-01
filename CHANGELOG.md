@@ -5,6 +5,13 @@ the API under `/api/v1` and `/api/v2`, the configuration variables and the
 database (upgraded in place on start) stay compatible within a major
 version.
 
+## v1.5.2 (2026-12-01)
+
+- Analytics, triage and your severity: Bugcrowd reports whose priority
+  triage changed now count as kept, raised or lowered when their VRT entry
+  is still the one you picked (what you submitted at is that entry's default
+  priority). Reports already read are read once more on the next polls.
+
 ## v1.5.1 (2026-12-01)
 
 - Test credentials: a claim that gets no set is tried at most once a day,

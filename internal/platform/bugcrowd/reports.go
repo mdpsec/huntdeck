@@ -16,9 +16,12 @@ package bugcrowd
 // maxDetails), later ones only the changed reports'. At BC_RATE.
 //
 // Bugcrowd's feed gives the new priority when triage changes it, never the
-// old one: a report whose priority was changed has no known submitted
-// severity unless the user enters it. Never kept: the description, the
-// bug URL, comment text, and anyone's name or email.
+// old one. A hunter picks a VRT entry rather than a priority, so while the
+// report's VRT is still the one submitted (the whole feed read, and no VRT
+// change in it) the submitted severity is that entry's default priority
+// (vrt.go; one more request a run, only when a report needs it). Otherwise
+// it isn't known unless the user enters it. Never kept: the description,
+// the bug URL, comment text, and anyone's name or email.
 
 import (
 	"context"
@@ -66,7 +69,12 @@ type bcDetailJSON struct {
 		} `json:"reward"`
 	} `json:"submissionHeader"`
 	SubmissionData struct {
-		ActivityFeedURL string `json:"activityFeedUrl"`
+		ActivityFeedURL       string `json:"activityFeedUrl"`
+		SubmissionDetailProps struct {
+			Submission struct {
+				VRTLineage string `json:"vrt_lineage"`
+			} `json:"submission"`
+		} `json:"submissionDetailProps"`
 	} `json:"submissionData"`
 }
 
@@ -117,6 +125,7 @@ func (c *Client) FetchReports(ctx context.Context, known map[string]string, maxD
 	var batch []platform.Report
 	details := 0
 	var detailErr error
+	vrt := &vrtReader{read: c.readVRT}
 	for _, s := range list {
 		r := convertBCSubmission(s)
 		if r.Key == "" || r.SubmittedAt.IsZero() || s.Draft {
@@ -124,7 +133,7 @@ func (c *Client) FetchReports(ctx context.Context, known map[string]string, maxD
 		}
 		if known[r.Key] != r.Marker && details < maxDetails && detailErr == nil {
 			details++
-			if err := c.addBCDetail(ctx, &r); err != nil {
+			if err := c.addBCDetail(ctx, &r, vrt); err != nil {
 				if ctx.Err() != nil {
 					return false, err
 				}
@@ -145,9 +154,9 @@ func (c *Client) FetchReports(ctx context.Context, known map[string]string, maxD
 		}
 	}
 	if !complete {
-		return false, errors.Join(detailErr, fmt.Errorf("bugcrowd: listed %d of %d reports", len(list), total))
+		return false, errors.Join(detailErr, vrt.err, fmt.Errorf("bugcrowd: listed %d of %d reports", len(list), total))
 	}
-	return true, detailErr
+	return true, errors.Join(detailErr, vrt.err)
 }
 
 var bcSubmissionPath = regexp.MustCompile(`/submissions/([0-9a-fA-F-]{8,})/?$`)
@@ -238,8 +247,31 @@ func convertBCSubmission(s bcSubmissionJSON) platform.Report {
 	return r
 }
 
+// vrtReader reads the taxonomy once a run, the first time a report needs
+// it. A failure is kept in err (the run's error) and the reports go on
+// without it: their submitted severity stays unknown.
+type vrtReader struct {
+	read  func(context.Context) (vrtTaxonomy, error)
+	done  bool
+	taxon vrtTaxonomy
+	err   error
+}
+
+func (v *vrtReader) priority(ctx context.Context, lineage string) (int, bool) {
+	if !v.done {
+		v.done = true
+		if v.taxon, v.err = v.read(ctx); v.err != nil {
+			v.err = fmt.Errorf("bugcrowd: read the VRT: %w", v.err)
+		}
+	}
+	if v.err != nil {
+		return 0, false
+	}
+	return v.taxon.priority(lineage)
+}
+
 // addBCDetail reads a report's page JSON and its activity feed.
-func (c *Client) addBCDetail(ctx context.Context, r *platform.Report) error {
+func (c *Client) addBCDetail(ctx context.Context, r *platform.Report, vrt *vrtReader) error {
 	var d bcDetailJSON
 	if err := c.getJSON(ctx, c.base.String()+"/submissions/"+url.PathEscape(r.Key), &d); err != nil {
 		return err
@@ -258,7 +290,7 @@ func (c *Client) addBCDetail(ctx context.Context, r *platform.Report) error {
 	r.ClosedAt = bcTime(d.SubmissionHeader.ClosedAt)
 	acts := slices.Clone(f.Activities)
 	slices.SortStableFunc(acts, func(a, b bcActivityJSON) int { return strings.Compare(str(a.CreatedAt), str(b.CreatedAt)) })
-	changed := false
+	changed, created, vrtMoved := false, false, false
 	var lastMove *time.Time // the last change of state
 	lastComment := ""
 	prevState := ""
@@ -275,6 +307,8 @@ func (c *Client) addBCDetail(ctx context.Context, r *platform.Report) error {
 			r.LastProgramActivityAt = at
 		}
 		switch a.Key {
+		case "submission.created":
+			created = true
 		case "comment.created":
 			kind := platform.EventCommentYou
 			if program {
@@ -295,6 +329,7 @@ func (c *Client) addBCDetail(ctx context.Context, r *platform.Report) error {
 			r.Events = append(r.Events, platform.ReportEvent{At: *at, Kind: platform.EventState, From: prevState, To: "duplicate"})
 			lastMove = at
 		case "submission.priority_set", "submission.vrt_updated":
+			vrtMoved = vrtMoved || a.Key == "submission.vrt_updated"
 			if a.Params.Priority == nil {
 				continue
 			}
@@ -331,8 +366,14 @@ func (c *Client) addBCDetail(ctx context.Context, r *platform.Report) error {
 		r.ClosedAt = lastMove // the header has no close date for most rejected reports
 	}
 	r.SeverityChanged = changed
-	if !changed {
+	switch lineage := d.SubmissionData.SubmissionDetailProps.Submission.VRTLineage; {
+	case !changed:
 		r.SubmittedSeverity = r.Severity
+	case created && !vrtMoved && strings.TrimSpace(lineage) != "":
+		// The whole feed, and the VRT never changed: the one submitted.
+		if p, ok := vrt.priority(ctx, lineage); ok {
+			r.SubmittedSeverity, _ = bcPriority(&p)
+		}
 	}
 	// Waiting on you only when Bugcrowd says so (a request for a response,
 	// or a blocker on you); a staff comment may need nothing back.

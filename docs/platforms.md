@@ -80,7 +80,11 @@ What HuntDeck reads from each platform, and how.
   Polling switches them off per platform). HackerOne: the Hacker API's list
   of your reports (100 a page), a report's activities when it changed, and
   your earnings. Bugcrowd: your submissions as the website lists them (25 a
-  page), and a submission and its activity feed when it changed. Intigriti:
+  page), and a submission and its activity feed when it changed. Bugcrowd's
+  feed gives a changed priority's new value, never the old one; while the
+  report's VRT entry is still the one you picked, the priority you submitted
+  at is that entry's default, from the VRT bugcrowd.com serves (read once a
+  poll, only when a report needs it). Intigriti:
   the logged-in web app's submissions (so they need `IT_EMAIL` and
   `IT_PASSWORD`), a submission when it changed, and with the API token your
   payouts' dates. At most 100 reports' details a poll, so a long history is
