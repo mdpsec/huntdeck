@@ -153,22 +153,26 @@ var seedTables = []seedTable{
 }
 
 // seedLeftOut are the tables a seed doesn't hold, and why.
+//
+//nolint:gosec // G101: table names and reasons, not credentials
 var seedLeftOut = map[string]string{
-	"schema_migrations":  "the seed's own migrations record its version",
-	"count_version":      "kept by triggers",
-	"program_user_stats": "the user's own numbers",
-	"my_reports":         "the user's own reports",
-	"my_report_payments": "the user's own earnings",
-	"my_report_events":   "the user's own reports' timelines",
-	"my_report_changes":  "the user's own reports' news, for notifications",
-	"mail_prefixes":      "the user's own HuntMail addresses",
-	"mail_addresses":     "the user's own HuntMail addresses",
-	"program_tags":       "the user's tags",
-	"program_thanks":     "hunters' handles",
-	"hunt_scores":        "worked out from the user's preset",
-	"target_scores":      "worked out from the user's preset",
-	"poll_runs":          "this install's polls",
-	"notify_channels":    "the user's notification setup",
-	"notify_outbox":      "the user's notifications",
-	"notify_pending":     "the user's notifications",
+	"schema_migrations":     "the seed's own migrations record its version",
+	"count_version":         "kept by triggers",
+	"program_user_stats":    "the user's own numbers",
+	"my_reports":            "the user's own reports",
+	"my_report_payments":    "the user's own earnings",
+	"my_report_events":      "the user's own reports' timelines",
+	"my_report_changes":     "the user's own reports' news, for notifications",
+	"mail_prefixes":         "the user's own HuntMail addresses",
+	"mail_addresses":        "the user's own HuntMail addresses",
+	"program_tags":          "the user's tags",
+	"program_thanks":        "hunters' handles",
+	"hunt_scores":           "worked out from the user's preset",
+	"target_scores":         "worked out from the user's preset",
+	"poll_runs":             "this install's polls",
+	"notify_channels":       "the user's notification setup",
+	"notify_outbox":         "the user's notifications",
+	"notify_pending":        "the user's notifications",
+	"test_credentials":      "the user's test accounts on programs' systems: secrets",
+	"test_credential_reads": "when the user's test accounts were read",
 }

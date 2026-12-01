@@ -22,7 +22,7 @@ type programData struct {
 	P *store.ProgramDetail
 	// StateSince is when it went paused or closed; zero if not known.
 	StateSince time.Time
-	Tab        string // "overview", "scope", "policy", "stats" or "changes"
+	Tab        string // "overview", "scope", "credentials", "policy", "stats", "changes", "email" or "notes"
 	// Tabs are the page's tabs; ones with nothing to show are left out.
 	Tabs []programTab
 	// Row is the program as the Programs list has it, for the headline
@@ -81,6 +81,11 @@ type programData struct {
 	// MailOn: HuntMail is set up, so the Email tab shows; Mail is the tab.
 	MailOn bool
 	Mail   *programMailView
+	// CredsOn: the Credentials tab shows (programcreds.go), with CredsHeld
+	// sets you hold; Creds is the tab.
+	CredsOn   bool
+	CredsHeld int
+	Creds     *credsView
 }
 
 // programTab is one of a program page's tabs.
@@ -93,7 +98,7 @@ type programTab struct {
 }
 
 // programTabs are a program page's tabs, in order.
-var programTabs = []string{"overview", "scope", "policy", "stats", "changes", "email", "notes"}
+var programTabs = []string{"overview", "scope", "credentials", "policy", "stats", "changes", "email", "notes"}
 
 const (
 	// disclosuresShown is how many disclosed reports a program page lists.
@@ -174,6 +179,13 @@ func (s *server) program(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Row = rows[0]
 	}
+	if d.CredsOn, d.CredsHeld, err = s.credsTab(ctx, p, d.Row.Credentials); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if d.Tab == "credentials" && !d.CredsOn {
+		d.Tab = "overview"
+	}
 	hist, err := s.Store.HuntHistory(ctx, p.ID, now.Add(-huntscore.Window))
 	if err != nil {
 		s.serverError(w, r, err)
@@ -225,6 +237,15 @@ func (s *server) program(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, r, err)
 			return
 		}
+	}
+	if d.Tab == "credentials" {
+		if d.Creds, err = s.programCreds(ctx, p); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		q := r.URL.Query()
+		d.Creds.Checked, d.Creds.Failed = q.Get("checked") != "", q.Get("failed") != ""
+		w.Header().Set("Cache-Control", "no-store") // the values are secrets
 	}
 	if d.Tab == "overview" {
 		if d.Mine, err = s.programMine(ctx, p); err != nil {
@@ -303,6 +324,9 @@ func (d *programData) tabs() []programTab {
 	out := []programTab{
 		{Key: "overview", Label: "Overview"},
 		{Key: "scope", Label: "Scope", Count: len(d.InScope), Counted: true},
+	}
+	if d.CredsOn {
+		out = append(out, programTab{Key: "credentials", Label: "Credentials", Count: d.CredsHeld, Counted: d.CredsHeld > 0})
 	}
 	if len(d.Docs) > 0 {
 		out = append(out, programTab{Key: "policy", Label: "Policy"})

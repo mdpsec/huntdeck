@@ -124,6 +124,7 @@ internal/logging/      the slog setup, with secrets redacted
 internal/version/      the version stamped in at build time
 internal/syncer/       poll orchestration + diff engine → changes
 internal/scheduler/    runs quick/full polls on their intervals
+internal/testcreds/     programs' test credentials: read, sealed at rest, asked for as a hacker would (claim, answer, request; API and a daily pass)
 internal/huntscore/    HuntScore: scores programs from stored data (no SQL, no I/O of its own)
 internal/reports/      your own reports: states, groups, earnings and Analytics, from stored reports (no SQL, no I/O)
 internal/notify/       notifications: Discord, Telegram, webhook; outbox with retries

@@ -5,6 +5,43 @@ the API under `/api/v1` and `/api/v2`, the configuration variables and the
 database (upgraded in place on start) stay compatible within a major
 version.
 
+## v1.5.0 (2026-12-01)
+
+- Invitations can be accepted as they come: Settings › Accounts › **Accept
+  invitations as they come** (`H1_AUTO_ACCEPT`, `BC_AUTO_ACCEPT`,
+  `IT_AUTO_ACCEPT`, off by default). A few minutes after a poll finds an
+  invitation, HuntDeck accepts it, refreshes the program and asks for its
+  test credentials. Ignored programs are skipped; a refused one is tried
+  again after 6 hours. Accepting an invitation with **Accept** now asks for
+  the program's test credentials too.
+- API: a program's test credentials, the accounts it hands out for some
+  scope entries, with the set you hold for each (username, password and
+  every other value, the program's notes, whether it was rotated or
+  revoked): `GET /api/v1/programs/{platform}/{handle}/credentials`, and
+  `POST …/credentials/claim` to take a set from a given entry's pool.
+  HackerOne (with its website login) and Bugcrowd. Reading also asks for
+  them the way you would, once each (`ask=0` turns it off): it claims a
+  set where some are left and you hold none, answers a HackerOne program's
+  question with two of your `@wearehackerone.com` aliases when it asks
+  only who you are (anything more is left to you), and requests a set on
+  Bugcrowd when none are left; then reads again, and says what it did and
+  where each entry stands (`status`, `actions`). A daily pass does the
+  same for HackerOne's bounty programs and the Bugcrowd programs you're
+  in. A program's page has a **Credentials** tab with them (each entry's
+  status, the values of the sets you hold with copy buttons, and **Check
+  now**), and with HuntMail the mail a program sent since HuntDeck asked (to the
+  aliases it answered with, or naming the program): activation links, or
+  the credentials. The values are stored encrypted, appear nowhere else, and a
+  read-only copy shows none of it.
+- API: each test credential set you hold is also read as logins
+  (`accounts`): HackerOne's numbered and prefixed fields grouped,
+  Bugcrowd's free text ("Org: … Username: … Password: …", several logins
+  in one) read into username, email, password, URL and extras; what can't
+  be read says why, and the original text is always kept.
+- Programs and Invites: the Requirements column shows "creds" first, so
+  it isn't hidden behind "+N", and Bugcrowd programs get it too once
+  HuntDeck has read their test credentials.
+
 ## v1.4.1 (2026-11-29)
 
 - Paid: a disclosed HackerOne report is dated by when its bounty was
