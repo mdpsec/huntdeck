@@ -30,9 +30,13 @@ for (const form of document.querySelectorAll("[data-try]")) {
     }
     const button = form.querySelector("button");
     button.disabled = true;
-    const started = performance.now();
     try {
-      const res = await fetch(path, { headers: { Accept: "application/json, text/plain" }, credentials: "same-origin" });
+      // Where a copy's API sits behind a Cloudflare challenge, its clearance
+      // is earned first (app.js) and isn't counted as the request's time;
+      // elsewhere both of these are plain fetches.
+      await clearance();
+      const started = performance.now();
+      const res = await apiFetch(path, { headers: { Accept: "application/json, text/plain" }, credentials: "same-origin" });
       const body = await res.text();
       const ms = Math.round(performance.now() - started);
       const lines = body.replace(/\n$/, "").split("\n");

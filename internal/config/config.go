@@ -80,6 +80,16 @@ type Config struct {
 	// https://github.com/mdpsec/huntdeck: a read-only copy links to it so
 	// visitors can run their own. None if empty.
 	RepoURL string
+	// HUNTDECK_TURNSTILE_SITEKEY: the site key of a Cloudflare Turnstile
+	// widget in pre-clearance mode, for a copy whose API sits behind a
+	// Cloudflare challenge. With it, the pages get Cloudflare's clearance
+	// cookie from an invisible widget before they call the API, so the
+	// challenge lets them through. The key is public (it's in the page);
+	// Cloudflare checks the cookie itself, so HuntDeck holds no secret,
+	// verifies nothing and sets no cookie or session of its own. Empty
+	// (the default) changes nothing: no script, no widget, no policy
+	// change.
+	TurnstileSitekey string
 
 	HackerOne HackerOne
 	Bugcrowd  Bugcrowd
@@ -260,6 +270,11 @@ func Load(src Source) (Config, error) {
 		if u, err := url.Parse(cfg.RepoURL); err != nil || u.Scheme != "https" || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
 			r.errs = append(r.errs, fmt.Errorf("HUNTDECK_REPO_URL %q: not an https address like https://github.com/mdpsec/huntdeck", cfg.RepoURL))
 		}
+	}
+
+	if cfg.TurnstileSitekey = strings.TrimSpace(r.get("HUNTDECK_TURNSTILE_SITEKEY", "")); cfg.TurnstileSitekey != "" && !validSitekey(cfg.TurnstileSitekey) {
+		r.errs = append(r.errs, fmt.Errorf("HUNTDECK_TURNSTILE_SITEKEY %q: not a Turnstile site key like 0x4AAAAAAA… "+
+			"(letters, digits, - and _, 12 to 64 of them; the site key from the widget, never its secret key)", cfg.TurnstileSitekey))
 	}
 
 	if _, _, err := net.SplitHostPort(cfg.Listen); err != nil {
@@ -579,6 +594,24 @@ func validXAccount(s string) bool {
 	}
 	for _, c := range s {
 		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// validSitekey reports whether s looks like a Cloudflare Turnstile site
+// key: 12 to 64 letters, digits, dashes and underscores (the ones
+// Cloudflare issues read like 0x4AAAAAAA…, and its test keys like
+// 1x00000000000000000000AA). A whole URL, a copied snippet or an empty
+// value is refused rather than quietly serving a broken widget.
+func validSitekey(s string) bool {
+	if len(s) < 12 || len(s) > 64 {
+		return false
+	}
+	for _, c := range s {
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_'
 		if !ok {
 			return false
 		}

@@ -1,5 +1,92 @@
 // Progressive enhancements only: every page works without JavaScript.
 
+// Cloudflare pre-clearance, for a copy whose API sits behind a Cloudflare
+// challenge (the site key is on <html> as data-turnstile; a HuntDeck you
+// run yourself has none, and then nothing below does anything): before the
+// site's own pages reach /api/, they earn Cloudflare's clearance cookie
+// from an invisible Turnstile widget, so the challenge lets them through.
+// Cloudflare checks that cookie itself: nothing here verifies anything,
+// and HuntDeck keeps no cookie or session of its own. Turnstile's script
+// is fetched when a visitor first uses an API control, never on page load.
+// clearance() gives the same promise to every caller, and rejects on error
+// or timeout so the caller can say so as it would for any other failure.
+const clearance = (() => {
+  const api = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+  let script = null; // Turnstile's script, loaded once
+  let got = null; // the clearance we have, or are earning
+  const load = () => (script ||= new Promise((ok, bad) => {
+    const el = document.createElement("script");
+    el.src = api;
+    el.async = true;
+    el.addEventListener("load", () => ok());
+    el.addEventListener("error", () => {
+      script = null; // a blocked or failed load may be tried again
+      el.remove();
+      bad(new Error("the check didn't load"));
+    });
+    document.head.append(el);
+  }));
+  const render = (key) => new Promise((ok, bad) => {
+    // Off screen rather than display:none, which the widget won't run in.
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;left:-9999px;top:0;width:0;height:0;overflow:hidden";
+    document.body.append(box);
+    let id;
+    const end = (f, v) => {
+      clearTimeout(timer);
+      setTimeout(() => {
+        try { window.turnstile.remove(id); } catch { /* already gone */ }
+        box.remove();
+      });
+      f(v);
+    };
+    const timer = setTimeout(() => end(bad, new Error("the check timed out")), 30000);
+    id = window.turnstile.render(box, {
+      sitekey: key,
+      appearance: "interaction-only",
+      callback: () => end(ok, undefined),
+      "error-callback": () => end(bad, new Error("the check didn't pass")),
+      "timeout-callback": () => end(bad, new Error("the check timed out")),
+    });
+  });
+  return (again) => {
+    const key = document.documentElement.dataset.turnstile;
+    if (!key) return Promise.resolve();
+    if (again) got = null; // the clearance expired: earn another
+    return (got ||= load().then(() => render(key)).catch((e) => { got = null; throw e; }));
+  };
+})();
+
+// apiFetch reads this HuntDeck's API, with clearance first where that's
+// needed. A clearance that expired meanwhile comes back as 403 with
+// Cloudflare's cf-mitigated header: earn another and send it once more.
+function apiFetch(url, init) {
+  return clearance().then(() => fetch(url, init)).then((res) => {
+    if (res.status !== 403 || res.headers.get("cf-mitigated") !== "challenge") return res;
+    return clearance(true).then(() => fetch(url, init));
+  });
+}
+
+// Links to the API (a program's Burp, ZAP and Caido scope files,
+// openapi.json) are ordinary navigations, so a challenge would arrive as
+// the downloaded file: with pre-clearance on, the clearance is earned
+// first and the link then does its own thing, keeping its filename. A
+// click with a modifier, or one that couldn't be cleared, is left to the
+// browser exactly as before.
+document.addEventListener("click", (e) => {
+  if (!document.documentElement.dataset.turnstile) return;
+  const a = e.target.closest?.('a[href^="/api/"]');
+  if (!a || "cleared" in a.dataset || e.defaultPrevented) return;
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const go = () => {
+    a.dataset.cleared = "1"; // this click passes straight through
+    a.click();
+    delete a.dataset.cleared;
+  };
+  clearance().then(go, go);
+});
+
 // Copy buttons: data-copy="#id" copies that element's text or value,
 // data-copy-text the attribute's own value, data-copy-list="#id" the
 // values of the list's checkboxes (only the ticked ones with data-checked),
@@ -8,7 +95,7 @@ document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-copy], [data-copy-text], [data-copy-list], [data-copy-url]");
   if (!btn) return;
   if (btn.dataset.copyUrl) {
-    const got = fetch(btn.dataset.copyUrl, { headers: { Accept: "text/plain" } })
+    const got = apiFetch(btn.dataset.copyUrl, { headers: { Accept: "text/plain" } })
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error("HTTP " + r.status))))
       .then((t) => t.trim() + "\n");
     // A ClipboardItem given the promise keeps the click's permission while

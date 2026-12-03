@@ -185,7 +185,7 @@ to the container. If you couldn't run something, say so.
 - `context.Context` first on anything that does I/O, and honoured. Wrap
   errors with context (`fmt.Errorf("hackerone: list programs page %d: %w", n, err)`);
   don't log *and* return the same error. Log with `log/slog`.
-- Small files: split by topic before about 500 lines. Build anything two
+- Small files: split by topic before about 600 lines. Build anything two
   pages need once (a partial in `templates/partials/`, a shared script, a
   stylesheet in `static/css/`, joined in name order).
 - Keep pages consistent: a new page or table matches its nearest existing

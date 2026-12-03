@@ -143,6 +143,12 @@ type Deps struct {
 	// RepoURL is HuntDeck's source repository (HUNTDECK_REPO_URL): a
 	// read-only copy links to it, for visitors to run their own.
 	RepoURL string
+	// TurnstileSitekey is a Cloudflare Turnstile site key in pre-clearance
+	// mode (HUNTDECK_TURNSTILE_SITEKEY), for a copy whose API sits behind
+	// a Cloudflare challenge: the pages carry it so they can get the
+	// clearance cookie before they call the API (app.js). Empty leaves
+	// every page and header exactly as they are.
+	TurnstileSitekey string
 	// FeedbackEmail is where "Send feedback" links mail to; none if empty.
 	FeedbackEmail string
 	// ClientIPHeader names the header a trusted proxy in front puts the
@@ -188,7 +194,7 @@ func NewHandler(d Deps) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	pages, err := loadTemplates(s.shownZone, assets.Version, d.ReadOnly, readOnlyLinks{XAccount: d.XAccount, RepoURL: d.RepoURL})
+	pages, err := loadTemplates(s.shownZone, assets.Version, d.ReadOnly, readOnlyLinks{XAccount: d.XAccount, RepoURL: d.RepoURL}, d.TurnstileSitekey)
 	if err != nil {
 		return nil, err
 	}
@@ -309,7 +315,7 @@ func NewHandler(d Deps) (http.Handler, error) {
 	// browser's Sec-Fetch-Site/Origin headers. curl and scripts send
 	// neither, so they pass.
 	csrf := http.NewCrossOriginProtection()
-	return securityHeaders(s.indexable(), compress(hostGuard(d.AllowedHosts, csrf.Handler(s.readOnly(mux))))), nil
+	return securityHeaders(s.indexable(), d.TurnstileSitekey != "", compress(hostGuard(d.AllowedHosts, csrf.Handler(s.readOnly(mux))))), nil
 }
 
 // apiRoute is one of the API's endpoints.
@@ -399,13 +405,22 @@ func rasterImage(path string) bool {
 	return strings.HasSuffix(path, ".png") || strings.HasSuffix(path, ".ico") || strings.HasSuffix(path, ".webp")
 }
 
+// turnstileHost is where Cloudflare serves Turnstile: with pre-clearance
+// on (Deps.TurnstileSitekey), the policy lets the pages load its script
+// and frame its widget, and nothing else moves.
+const turnstileHost = "https://challenges.cloudflare.com"
+
 // securityHeaders sets the headers every answer gets. Search engines are
 // asked to leave out every page unless indexable (seo.go), and then still
 // the API, searches and scope checks.
-func securityHeaders(indexable bool, next http.Handler) http.Handler {
+func securityHeaders(indexable, turnstile bool, next http.Handler) http.Handler {
+	script, frame := "", ""
+	if turnstile {
+		script, frame = " "+turnstileHost, "frame-src "+turnstileHost+"; "
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' 'nonce-"+cspNonce()+"'; "+
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' 'nonce-"+cspNonce()+"'"+script+"; "+frame+
 			"form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")

@@ -5,6 +5,7 @@ the API under `/api/v1` and `/api/v2`, the configuration variables and the
 database (upgraded in place on start) stay compatible within a major
 version.
 
+
 ## v1.5.2 (2026-12-01)
 
 - Analytics, triage and your severity: Bugcrowd reports whose priority
