@@ -5,6 +5,20 @@ the API under `/api/v1` and `/api/v2`, the configuration variables and the
 database (upgraded in place on start) stay compatible within a major
 version.
 
+## v1.5.3 (2026-12-03)
+
+- Opened over plain HTTP by a LAN address or hostname (a tailnet name, an
+  IP, a name in `HUNTDECK_ALLOWED_HOSTS`), saving failed with "Sec-Fetch-Site
+  is missing, and Origin does not match Host": the referrer policy is now
+  `same-origin` (was `no-referrer`), so the browser sends HuntDeck's own
+  address with its form posts. Other sites still get no referrer, and
+  cross-site posts are still refused.
+- Copy buttons work over plain HTTP too: where the browser withholds the
+  clipboard (any page that isn't HTTPS or localhost), they copy the older
+  way, and say "Couldn't copy" if the browser refuses that as well.
+- README: HTTPS for other devices (`tailscale serve`), as plain HTTP over a
+  LAN can be read by anyone on it.
+
 
 ## v1.5.2 (2026-12-01)
 

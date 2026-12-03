@@ -425,7 +425,11 @@ func securityHeaders(indexable, turnstile bool, next http.Handler) http.Handler 
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		// Program links go to platforms; don't tell them where HuntDeck lives.
-		h.Set("Referrer-Policy", "no-referrer")
+		// same-origin rather than no-referrer: under no-referrer a browser
+		// sends "Origin: null" on HuntDeck's own form posts, and over plain
+		// HTTP to anything but localhost it sends no Sec-Fetch-Site either,
+		// so CrossOriginProtection could only refuse them (every save).
+		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		if !indexable || noindexPath(r.URL.Path) {
 			h.Set("X-Robots-Tag", "noindex, nofollow") // a personal tool, or an unpublished copy: never in search results

@@ -45,7 +45,9 @@ Rules while doing it:
   on `0.0.0.0` or a public interface, and never put it behind a public
   reverse proxy or tunnel: anyone who reaches it can read the user's private
   programs. For other devices, use a private network (Tailscale, WireGuard)
-  and add the hostname to `HUNTDECK_ALLOWED_HOSTS`.
+  and add the hostname to `HUNTDECK_ALLOWED_HOSTS`. Prefer HTTPS there
+  (`tailscale serve --bg 8080`, which keeps HuntDeck on `127.0.0.1`): plain
+  HTTP across a LAN can be read by anyone on it.
 - Don't use `network_mode: host`: the login browser needs the container's own
   network.
 - Don't loosen the container's hardening (`read_only`, `cap_drop: [ALL]`,
@@ -173,7 +175,9 @@ to the container. If you couldn't run something, say so.
 5. **No login.** HuntDeck deliberately has no users, sessions or API tokens;
    don't add any. Protection is where it's reachable plus the guards in
    `internal/web`: `hostGuard` (DNS rebinding), `http.CrossOriginProtection`
-   (CSRF), and a strict CSP (HuntDeck's own scripts, styles and connections only), `no-referrer`,
+   (CSRF), and a strict CSP (HuntDeck's own scripts, styles and connections only), a
+   `same-origin` referrer policy (other sites get no referrer; `no-referrer` would make browsers send
+   `Origin: null` on HuntDeck's own posts, which over plain HTTP the CSRF check must refuse),
    `frame-ancestors 'none'`.
 
 ### Go conventions

@@ -100,9 +100,11 @@ document.addEventListener("click", (e) => {
       .then((t) => t.trim() + "\n");
     // A ClipboardItem given the promise keeps the click's permission while
     // the list loads (Safari's rule); elsewhere, write once it's here.
-    const write = window.ClipboardItem
-      ? navigator.clipboard.write([new ClipboardItem({ "text/plain": got.then((t) => new Blob([t], { type: "text/plain" })) })])
-      : got.then((t) => navigator.clipboard.writeText(t));
+    const write = !secureClipboard()
+      ? got.then(clip)
+      : window.ClipboardItem
+        ? navigator.clipboard.write([new ClipboardItem({ "text/plain": got.then((t) => new Blob([t], { type: "text/plain" })) })])
+        : got.then((t) => navigator.clipboard.writeText(t));
     write.then(() => copied(btn), () => copied(btn, "Couldn't copy"));
     return;
   }
@@ -118,8 +120,32 @@ document.addEventListener("click", (e) => {
     text = "value" in el ? el.value : el.textContent;
   }
   if (!text.trim()) return;
-  navigator.clipboard.writeText(text.trim() + "\n").then(() => copied(btn));
+  clip(text.trim() + "\n").then(() => copied(btn), () => copied(btn, "Couldn't copy"));
 });
+
+// secureClipboard reports whether the Clipboard API is there: browsers
+// give it only to secure pages (HTTPS, or localhost).
+function secureClipboard() { return Boolean(navigator.clipboard && window.isSecureContext); }
+
+// clip copies text: by the Clipboard API where there is one, else (plain
+// HTTP to a LAN address or tailnet name) the older way, selected text and
+// the copy command, which some browsers allow only straight after a click.
+function clip(text) {
+  if (secureClipboard()) return navigator.clipboard.writeText(text);
+  const was = document.activeElement;
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.readOnly = true;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.append(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { ok = false; }
+  ta.remove();
+  was?.focus?.();
+  return ok ? Promise.resolve() : Promise.reject(new Error("the browser refused to copy"));
+}
 
 // copied says so on the button: in its label, or by a mark on an icon.
 function copied(btn, say = "Copied") {
