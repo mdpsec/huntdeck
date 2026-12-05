@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mdpsec/huntdeck/internal/fx"
 	"github.com/mdpsec/huntdeck/internal/platform"
 	"github.com/mdpsec/huntdeck/internal/scheduler"
 	"github.com/mdpsec/huntdeck/internal/store"
@@ -173,6 +174,33 @@ func runCredentialPass(ctx context.Context, log *slog.Logger, k *testcreds.Keepe
 		log.Info("test credentials: daily pass done", "programs", res.Programs, "read", res.Read, "quiet", res.Quiet, "failed", res.Failed,
 			"actions", res.Actions, "took", time.Since(start).Round(time.Second))
 		wait = credentialPassEvery
+	}
+}
+
+// The exchange rates are read a few minutes after a start, then twice a
+// day; an update reads nothing unless rates are missing (fx.Updater).
+const (
+	fxPassDelay = 3 * time.Minute
+	fxPassEvery = 12 * time.Hour
+)
+
+// runFXPass keeps the exchange rates current until ctx ends.
+func runFXPass(ctx context.Context, log *slog.Logger, u *fx.Updater) {
+	wait := fxPassDelay
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = fxPassEvery
+		res, err := u.Update(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			log.Warn("exchange rates not read", "err", err)
+		case res.Read != "":
+			log.Info("exchange rates read", "read", res.Read, "currencies", res.Needed, "rates", res.Saved, "not quoted", res.Unknown)
+		}
 	}
 }
 

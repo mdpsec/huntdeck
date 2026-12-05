@@ -45,7 +45,7 @@
 <section class="panel">
   <div class="panel-head"><h2>Earned</h2></div>
   {{if .Payments}}<table class="kv">
-    {{range .Payments}}<tr><th>{{.Kind}}</th><td class="num"><span title="{{moneyFull .Amount .Currency}}">{{money .Amount .Currency}}</span></td><td class="muted">{{date .AwardedAt}}{{with .PaidAt}} · paid {{date .}}{{end}}</td></tr>{{end}}
+    {{range .Payments}}<tr><th>{{.Kind}}</th><td class="num"><span title="{{moneyFull .Amount .Currency}}{{if .OrigCurrency}}: {{moneyFull .OrigAmount .OrigCurrency}} at the award day's rate{{end}}">{{money .Amount .Currency}}</span>{{if .OrigCurrency}} <span class="muted">({{money .OrigAmount .OrigCurrency}})</span>{{end}}</td><td class="muted">{{date .AwardedAt}}{{with .PaidAt}} · paid {{date .}}{{end}}{{if .ByHand}} · added by you{{end}}</td></tr>{{end}}
   </table>{{else}}<div class="empty-state">Nothing awarded.</div>{{end}}
 </section>
 <section class="panel">

@@ -17,6 +17,8 @@ import (
 	"github.com/mdpsec/huntdeck/internal/browser"
 	"github.com/mdpsec/huntdeck/internal/config"
 	"github.com/mdpsec/huntdeck/internal/db"
+	"github.com/mdpsec/huntdeck/internal/fx"
+	"github.com/mdpsec/huntdeck/internal/httpclient"
 	"github.com/mdpsec/huntdeck/internal/huntmail"
 	"github.com/mdpsec/huntdeck/internal/huntmail/setup"
 	"github.com/mdpsec/huntdeck/internal/huntscore"
@@ -257,7 +259,7 @@ func serveOnce(parent context.Context, stderr io.Writer) (code int, again bool) 
 		Log: log, DB: a.db, Store: a.store, Poller: poller, Progress: progress, Platforms: infos, WebSyncs: webSyncs, Schedule: sched,
 		Version: version.String(), AllowedHosts: a.cfg.AllowedHosts, Timezone: a.cfg.Timezone, Notify: notifier, VNC: vnc,
 		Browser: host, Accounts: a.saved, Restart: restart, ReadOnly: a.cfg.ReadOnly, FeedbackEmail: a.cfg.FeedbackEmail, ClientIPHeader: a.cfg.ClientIPHeader, PublicURL: a.cfg.PublicURL, XAccount: a.cfg.XAccount, RepoURL: a.cfg.RepoURL,
-		TurnstileSitekey: a.cfg.TurnstileSitekey,
+		TurnstileSitekey: a.cfg.TurnstileSitekey, ExchangeRates: a.cfg.ExchangeRates,
 	}
 	if h := a.cfg.HuntMail; h.Enabled() && !a.cfg.ReadOnly {
 		// Straight to Cloudflare, not through HUNTDECK_PROXY: that's for the
@@ -303,6 +305,14 @@ func serveOnce(parent context.Context, stderr io.Writer) (code int, again bool) 
 			defer poller.wg.Done()
 			poller.runAutoAccept()
 		}()
+		if a.cfg.ExchangeRates {
+			rates := &fx.Updater{Client: fx.New("", httpclient.Options{}), Store: a.store}
+			poller.wg.Add(1)
+			go func() { // exchange rates, for earnings in US dollars
+				defer poller.wg.Done()
+				runFXPass(ctx, log, rates)
+			}()
+		}
 	}
 	if a.cfg.ReadOnly {
 		deps.Accounts, deps.Restart, deps.Browser = nil, nil, nil

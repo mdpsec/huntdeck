@@ -122,6 +122,7 @@ internal/totp/         RFC 6238 codes for platform logins
 internal/huntmail/     reads the user's HuntMail inbox (a catch-all on their Cloudflare): the Email page and program Email tabs;
                        setup/ deploys HuntMail to their Cloudflare from bundle/ (copied from a HuntMail release, never edited)
 internal/humanize/     money and durations as pages show them
+internal/fx/           exchange rates (European Central Bank) for earnings in US dollars
 internal/logging/      the slog setup, with secrets redacted
 internal/version/      the version stamped in at build time
 internal/syncer/       poll orchestration + diff engine → changes
@@ -160,8 +161,10 @@ to the container. If you couldn't run something, say so.
    hosts in code, tests, comments or docs: use made-up ones (acme, globex,
    initech, umbrella, hooli). No telemetry, no CDN assets, no outbound calls except to
    configured platforms, notification channels, the user's HuntMail (and
-   Cloudflare's API while HuntMail is set up) and the one-time starter-seed
-   download.
+   Cloudflare's API while HuntMail is set up), the one-time starter-seed
+   download and, with earnings in other currencies, the European Central
+   Bank's exchange rates (`internal/fx`; `HUNTDECK_EXCHANGE_RATES=false`
+   turns them off).
 2. **Never record a removal that didn't happen.** Programs and scope entries
    are only marked removed from a *complete* listing or fetch. Partial runs
    may add and update, never remove.

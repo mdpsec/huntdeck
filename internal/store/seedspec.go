@@ -175,4 +175,5 @@ var seedLeftOut = map[string]string{
 	"notify_pending":        "the user's notifications",
 	"test_credentials":      "the user's test accounts on programs' systems: secrets",
 	"test_credential_reads": "when the user's test accounts were read",
+	"fx_rates":              "each install reads them when it has earnings to convert",
 }

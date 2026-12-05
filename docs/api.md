@@ -108,7 +108,11 @@ with its filters (`status=open|you|stale|unpaid|valid|closed|paid`,
 `q` to search titles and programs; every report unless `status` says
 otherwise), paged with `limit` (default 100, max 1000) and `offset`, each with its program,
 state (normalised, and the platform's own as `platform_state`), severities,
-dates, who it waits on, its payments and earnings per currency.
+dates, who it waits on, its payments and earnings per currency. Each payment
+keeps the amount and currency paid, with `amount_usd` (at its award day's
+exchange rate; null without one, or with `HUNTDECK_EXCHANGE_RATES=false`)
+and `by_hand` (a payment the user added to a synced report, such as a
+make-it-right payment the platform doesn't show).
 `/api/v1/reports/analytics` is the Analytics page as numbers (`range`, or
 `from` and `to` months). They hold titles and states only, never write-ups
 or comments.

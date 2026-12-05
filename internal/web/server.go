@@ -149,6 +149,9 @@ type Deps struct {
 	// clearance cookie before they call the API (app.js). Empty leaves
 	// every page and header exactly as they are.
 	TurnstileSitekey string
+	// ExchangeRates shows earnings in US dollars, each payment at its award
+	// day's rate (HUNTDECK_EXCHANGE_RATES); off, each currency stays apart.
+	ExchangeRates bool
 	// FeedbackEmail is where "Send feedback" links mail to; none if empty.
 	FeedbackEmail string
 	// ClientIPHeader names the header a trusted proxy in front puts the

@@ -12,9 +12,10 @@ import (
 )
 
 // The Analytics page's numbers. Reports count by when they were submitted,
-// money by when it was awarded; a range keeps both to its months. Money is
-// never converted: each currency is its own total, and charts follow the
-// currency most was earned in.
+// money by when it was awarded; a range keeps both to its months. Each
+// currency is its own total, and charts follow the currency most was
+// earned in; the pages hand in payments converted to US dollars where
+// there are rates for them (InUSD), so that's usually one total.
 
 // Range is the stretch of time analysed: [From, To). A zero From is all
 // time.

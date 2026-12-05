@@ -75,6 +75,10 @@ type apiReportPayment struct {
 	Currency  string     `json:"currency"`
 	AwardedAt time.Time  `json:"awarded_at"`
 	PaidAt    *time.Time `json:"paid_at"`
+	// AmountUSD is the amount in US dollars at its award day's rate; null
+	// without a rate for it (or with HUNTDECK_EXCHANGE_RATES off).
+	AmountUSD *float64 `json:"amount_usd"`
+	ByHand    bool     `json:"by_hand"` // added by the user to a synced report, as the platform doesn't show it
 }
 
 func amountsJSON(as []reports.Amount) []apiAmount {
@@ -100,7 +104,7 @@ func myReportJSON(r store.MyReport, now time.Time, quiet time.Duration) apiMyRep
 		}
 	}
 	for _, p := range r.Payments {
-		row.Payments = append(row.Payments, apiReportPayment{p.Kind, p.Amount, p.Currency, p.AwardedAt, p.PaidAt})
+		row.Payments = append(row.Payments, apiReportPayment{p.Kind, p.Amount, p.Currency, p.AwardedAt, p.PaidAt, p.USD, p.ByHand()})
 	}
 	return row
 }
@@ -134,7 +138,13 @@ func (s *server) apiMyReports(w http.ResponseWriter, r *http.Request) {
 	sortReports(shown, q.Get("sort"), false)
 	out := apiMyReportListJSON{Total: len(shown), Reports: []apiMyReportRow{}}
 	for _, rep := range shown[min(offset, len(shown)):min(offset+limit, len(shown))] {
-		out.Reports = append(out.Reports, myReportJSON(rep, now, quiet))
+		row := myReportJSON(rep, now, quiet)
+		if !s.ExchangeRates {
+			for i := range row.Payments {
+				row.Payments[i].AmountUSD = nil
+			}
+		}
+		out.Reports = append(out.Reports, row)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

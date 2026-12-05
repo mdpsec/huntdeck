@@ -190,6 +190,16 @@ func (v reportsView) SortClass(key string) string { return sortClass(v.Sort == k
 
 const reportsPerPage = 100
 
+// inUSD shows the reports' earnings in US dollars where the exchange rates
+// are on (ExchangeRates) and there's a rate for a payment; converted says
+// whether any payment was.
+func (s *server) inUSD(rs []store.MyReport) ([]store.MyReport, bool) {
+	if !s.ExchangeRates {
+		return rs, false
+	}
+	return reports.InUSD(rs)
+}
+
 func (s *server) myReports(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	all, err := s.Store.MyReports(ctx, store.ReportFilter{})
@@ -197,6 +207,7 @@ func (s *server) myReports(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	all, _ = s.inUSD(all)
 	now := s.Store.Now()
 	quietDays, quiet := s.quietAfter(ctx)
 	q := r.URL.Query()

@@ -57,6 +57,9 @@ func (s *server) myReport(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	if conv, _ := s.inUSD([]store.MyReport{rep}); len(conv) == 1 {
+		rep = conv[0]
+	}
 	events, err := s.Store.MyReportEvents(r.Context(), id)
 	if err != nil {
 		s.serverError(w, r, err)

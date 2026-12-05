@@ -26,6 +26,7 @@ stay browsable.
 | `HUNTDECK_LISTEN` | `0.0.0.0:8080` | HTTP listen address inside the container |
 | `HUNTDECK_DATA_DIR` | `/data` | Database and backups |
 | `HUNTDECK_ALLOWED_HOSTS` | — | Extra hostnames you open HuntDeck by, comma-separated (IPs and `localhost` always work) |
+| `HUNTDECK_EXCHANGE_RATES` | `true` | Show earnings paid in other currencies in US dollars, each payment at its award day's rate: HuntDeck reads the European Central Bank's reference rates (`www.ecb.europa.eu`, no account or key) only when you have such earnings, about once a day, plus once the history back to 1999 if a payment is older than 90 days. `false` reads nothing and keeps each currency's total apart |
 | `HUNTDECK_SEED_URL` | the public starter seed | Where a new install downloads its starter seed on its first start, once, into an empty database (see [seeds](seeds.md)); `off` to start empty. An https URL, with its SHA-256 at the same URL plus `.sha256` |
 | `HUNTDECK_SOURCES` | — | Platforms HuntDeck has no client for, as custom sources: `name=location` pairs separated by spaces, each location an absolute file path or an http(s) address of a JSON document your own script writes (see [custom sources](custom-sources.md)). Polled like a platform under that name; refused on a read-only copy |
 | `HUNTDECK_SOURCES_INTERVAL` | `1h` | How often each custom source is read in full; new programs every quarter of that |

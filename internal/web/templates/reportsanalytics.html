@@ -9,7 +9,7 @@
     <label><span class="sr-only">To</span><input type="month" name="to" value="{{.To}}" aria-label="To month"></label>
     <button class="button secondary small" type="submit">Show</button>
   </form>
-  <span class="muted small">Reports by when you submitted them, money by when it was awarded · {{.RangeLabel}}</span>
+  <span class="muted small">Reports by when you submitted them, money by when it was awarded{{if .Converted}}, in US dollars at each payment's award-day rate{{end}} · {{.RangeLabel}}</span>
 </div>
 {{if not .Total}}
 <section class="panel"><div class="empty-state">No reports yet. Once HuntDeck has read yours (or you've <a class="link" href="/reports/new">added some</a>), your numbers show here.</div></section>

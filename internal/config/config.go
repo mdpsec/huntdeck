@@ -52,6 +52,10 @@ type Config struct {
 	// unless set; "off" for none). Never fetched again once the database
 	// holds programs, nor by a read-only copy, which loads its own.
 	SeedURL string
+	// HUNTDECK_EXCHANGE_RATES: read the European Central Bank's exchange
+	// rates (when there are earnings in a currency other than US dollars),
+	// so earnings show in dollars. On unless false.
+	ExchangeRates bool
 
 	// HUNTDECK_ALLOWED_HOSTS: hostnames the web UI may be reached by, besides
 	// IP addresses and localhost (guards against DNS rebinding).
@@ -417,6 +421,7 @@ func Load(src Source) (Config, error) {
 		r.errs = append(r.errs, readOnlyConflicts(cfg)...)
 	}
 	cfg.SeedURL = seedURL(r.get("HUNTDECK_SEED_URL", DefaultSeedURL), &r.errs)
+	cfg.ExchangeRates = r.bool("HUNTDECK_EXCHANGE_RATES", true)
 
 	return cfg, errors.Join(r.errs...)
 }

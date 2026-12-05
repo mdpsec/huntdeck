@@ -190,6 +190,7 @@ type analyticsView struct {
 	Programs             []reports.ProgramRow
 	Compared             []reports.ProgramRow // programs with both your times and theirs
 	Sum                  reports.Month        // the months' outcomes added up, for the legend
+	Converted            bool                 // payments in other currencies are shown in US dollars
 }
 
 type analyticsPlatform struct {
@@ -296,6 +297,7 @@ func (s *server) reportsAnalytics(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	all, converted := s.inUSD(all)
 	var ids []int64
 	for _, rep := range all {
 		if rep.ProgramID != nil {
@@ -312,7 +314,7 @@ func (s *server) reportsAnalytics(w http.ResponseWriter, r *http.Request) {
 	rg, key, label := analyticsRange(r.URL.Query(), now, zone)
 	a := reports.Analyse(all, rg, zone, published, now)
 	v := analyticsView{Analytics: a, RangeKey: key, RangeLabel: label, Ranges: analyticsRanges, Total: len(all),
-		From: r.URL.Query().Get("from"), To: r.URL.Query().Get("to")}
+		From: r.URL.Query().Get("from"), To: r.URL.Query().Get("to"), Converted: converted}
 	months := make([]time.Time, len(a.Months))
 	totals := make([]float64, len(a.Months))
 	money := make([]float64, len(a.Months))

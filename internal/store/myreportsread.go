@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -54,14 +55,32 @@ type MyReport struct {
 // MyPayment is money a report earned.
 type MyPayment struct {
 	ID        int64
-	Ref       string
+	Ref       string // the platform's ID for it, or HandPaymentRef and a number for one the user added
 	Kind      string
 	Amount    float64
 	Currency  string
 	AwardedAt time.Time
 	PaidAt    *time.Time
 	Status    string
+	// USD is Amount in US dollars at its award day's rate (fx_rates), nil
+	// while no rate covers it.
+	USD *float64
+	// OrigAmount and OrigCurrency are what was paid, where Amount and
+	// Currency show it converted (reports.InUSD); "" otherwise.
+	OrigAmount   float64
+	OrigCurrency string
 }
+
+// HandPaymentRef starts the ref of a payment the user added to a synced
+// report (one the platform doesn't show, such as a make-it-right
+// payment): syncs replace the platform's payments and keep these.
+const HandPaymentRef = "hand:"
+
+// handPayment is the SQL condition for such a payment.
+const handPayment = `ref LIKE 'hand:%'`
+
+// ByHand reports whether the user added the payment to a synced report.
+func (p MyPayment) ByHand() bool { return strings.HasPrefix(p.Ref, HandPaymentRef) }
 
 // MyReportEvent is one step of a report's timeline.
 type MyReportEvent struct {
@@ -152,7 +171,7 @@ func (s *Store) MyReports(ctx context.Context, f ReportFilter) ([]MyReport, erro
 	if len(out) == 0 {
 		return out, nil
 	}
-	pq := `SELECT y.id, y.report_id, y.ref, y.kind, y.amount, y.currency, y.awarded_at, y.paid_at, y.status
+	pq := `SELECT y.id, y.report_id, y.ref, y.kind, y.amount, y.currency, y.awarded_at, y.paid_at, y.status, ` + paymentUSD + `
 		FROM my_report_payments y JOIN my_reports r ON r.id = y.report_id`
 	if len(where) > 0 {
 		pq += " WHERE " + strings.Join(where, " AND ")
@@ -167,10 +186,14 @@ func (s *Store) MyReports(ctx context.Context, f ReportFilter) ([]MyReport, erro
 		var reportID int64
 		var awarded string
 		var paid sql.NullString
-		if err := prows.Scan(&p.ID, &reportID, &p.Ref, &p.Kind, &p.Amount, &p.Currency, &awarded, &paid, &p.Status); err != nil {
+		var usd sql.NullFloat64
+		if err := prows.Scan(&p.ID, &reportID, &p.Ref, &p.Kind, &p.Amount, &p.Currency, &awarded, &paid, &p.Status, &usd); err != nil {
 			return nil, err
 		}
 		p.AwardedAt, p.PaidAt = parseTS(awarded), parseTSPtr(paid)
+		if usd.Valid {
+			p.USD = &usd.Float64
+		}
 		if i, ok := idx[reportID]; ok {
 			out[i].Payments = append(out[i].Payments, p)
 			// Where the platform gives no first bounty (a report added
@@ -240,7 +263,8 @@ type ReportInput struct {
 	ClosedAt          *time.Time
 	Payments          []MyPayment
 	// Set names the fields given, for an edit (EditableReportFields, plus
-	// "payments" for a manual report).
+	// "payments": all of a manual report's, or those added by hand to a
+	// synced one).
 	Set []string
 }
 
@@ -277,14 +301,14 @@ func (s *Store) AddManualReport(ctx context.Context, in ReportInput) (int64, err
 		if err != nil {
 			return err
 		}
-		return tx.setManualPayments(ctx, id, in.Payments)
+		return tx.setManualPayments(ctx, id, in.Payments, "")
 	})
 	return id, err
 }
 
 // UpdateReport changes the fields in.Set names. On a synced report they're
-// recorded as set by hand, so syncs keep them; payments can be changed
-// only on a report added by hand.
+// recorded as set by hand, so syncs keep them, and its payments given are
+// the ones added by hand (the platform's stay as it says).
 func (s *Store) UpdateReport(ctx context.Context, id int64, in ReportInput) error {
 	return s.Write(ctx, func(tx *Tx) error {
 		var source, edits string
@@ -313,6 +337,14 @@ func (s *Store) UpdateReport(ctx context.Context, id int64, in ReportInput) erro
 				set[f] = true
 			}
 		}
+		if source == ReportFromPlatform && slices.Contains(in.Set, "payments") {
+			if _, err := tx.tx.ExecContext(ctx, `DELETE FROM my_report_payments WHERE report_id = ? AND `+handPayment, id); err != nil {
+				return err
+			}
+			if err := tx.setManualPayments(ctx, id, in.Payments, HandPaymentRef); err != nil {
+				return err
+			}
+		}
 		if source == ReportByHand {
 			if in.ProgramID == nil && in.ProgramName != "" {
 				var platformName string
@@ -338,7 +370,7 @@ func (s *Store) UpdateReport(ctx context.Context, id int64, in ReportInput) erro
 				if _, err := tx.tx.ExecContext(ctx, `DELETE FROM my_report_payments WHERE report_id = ?`, id); err != nil {
 					return err
 				}
-				if err := tx.setManualPayments(ctx, id, in.Payments); err != nil {
+				if err := tx.setManualPayments(ctx, id, in.Payments, ""); err != nil {
 					return err
 				}
 			}
@@ -369,8 +401,10 @@ func (s *Store) ResetReportEdits(ctx context.Context, id int64) error {
 	})
 }
 
-func (t *Tx) setManualPayments(ctx context.Context, id int64, ps []MyPayment) error {
-	for _, p := range ps {
+// setManualPayments adds payments entered by hand; refPrefix, if set,
+// numbers their refs (HandPaymentRef on a synced report).
+func (t *Tx) setManualPayments(ctx context.Context, id int64, ps []MyPayment, refPrefix string) error {
+	for i, p := range ps {
 		if p.Amount <= 0 || p.Currency == "" || p.AwardedAt.IsZero() {
 			continue
 		}
@@ -378,8 +412,12 @@ func (t *Tx) setManualPayments(ctx context.Context, id int64, ps []MyPayment) er
 		if kind == "" {
 			kind = "bounty"
 		}
-		if _, err := t.tx.ExecContext(ctx, `INSERT INTO my_report_payments (report_id, kind, amount, currency, awarded_at, paid_at, status)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, id, kind, p.Amount, strings.ToUpper(p.Currency), ts(p.AwardedAt), tsPtr(p.PaidAt), p.Status); err != nil {
+		ref := ""
+		if refPrefix != "" {
+			ref = refPrefix + strconv.Itoa(i+1)
+		}
+		if _, err := t.tx.ExecContext(ctx, `INSERT INTO my_report_payments (report_id, ref, kind, amount, currency, awarded_at, paid_at, status)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, ref, kind, p.Amount, strings.ToUpper(p.Currency), ts(p.AwardedAt), tsPtr(p.PaidAt), p.Status); err != nil {
 			return err
 		}
 	}

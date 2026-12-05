@@ -338,8 +338,11 @@ func (t *Tx) reportProgram(ctx context.Context, platformName, handle, name strin
 // replacePayments makes the report's payments the given set and returns
 // the ones it didn't have before (by ref, or by kind, amount, currency and
 // day when the platform gives no ref).
+// replacePayments puts a synced report's payments in place of those it
+// had, leaving the ones the user added by hand (HandPaymentRef).
 func (t *Tx) replacePayments(ctx context.Context, reportID int64, ps []platform.ReportPayment) ([]platform.ReportPayment, error) {
-	rows, err := t.tx.QueryContext(ctx, `SELECT ref, kind, amount, currency, awarded_at FROM my_report_payments WHERE report_id = ?`, reportID)
+	rows, err := t.tx.QueryContext(ctx, `SELECT ref, kind, amount, currency, awarded_at FROM my_report_payments
+		WHERE report_id = ? AND NOT `+handPayment, reportID)
 	if err != nil {
 		return nil, err
 	}
@@ -358,7 +361,7 @@ func (t *Tx) replacePayments(ctx context.Context, reportID int64, ps []platform.
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := t.tx.ExecContext(ctx, `DELETE FROM my_report_payments WHERE report_id = ?`, reportID); err != nil {
+	if _, err := t.tx.ExecContext(ctx, `DELETE FROM my_report_payments WHERE report_id = ? AND NOT `+handPayment, reportID); err != nil {
 		return nil, err
 	}
 	var added []platform.ReportPayment

@@ -5,6 +5,19 @@ the API under `/api/v1` and `/api/v2`, the configuration variables and the
 database (upgraded in place on start) stay compatible within a major
 version.
 
+## v1.5.4 (2026-12-05)
+
+- Earnings show in US dollars: a payment in another currency counts at its
+  award day's exchange rate, from the European Central Bank's public
+  reference rates, read only when you have such earnings (about once a
+  day). The report page shows what was paid beside it; the API keeps the
+  amount and currency paid and adds `amount_usd`.
+  `HUNTDECK_EXCHANGE_RATES=false` turns it off.
+- A synced report's **Edit** takes payments the platform doesn't show
+  (a make-it-right payment, one paid outside the platform); syncs keep
+  them, and the API marks them `by_hand`.
+- Reports added by hand can be for HackenProof.
+
 ## v1.5.3 (2026-12-03)
 
 - Opened over plain HTTP by a LAN address or hostname (a tailnet name, an

@@ -101,6 +101,30 @@ func Stale(r store.MyReport, now time.Time, after time.Duration) bool {
 	return now.Sub(last) >= after
 }
 
+// InUSD returns the reports with each payment in another currency shown
+// in US dollars at its award day's rate, keeping what was paid in
+// OrigAmount and OrigCurrency; payments without a rate stay as they are.
+// converted says whether any was converted.
+func InUSD(rs []store.MyReport) (out []store.MyReport, converted bool) {
+	out = make([]store.MyReport, len(rs))
+	for i, r := range rs {
+		if len(r.Payments) > 0 {
+			ps := make([]store.MyPayment, len(r.Payments))
+			for j, p := range r.Payments {
+				if p.USD != nil && p.Currency != "USD" {
+					p.OrigAmount, p.OrigCurrency = p.Amount, p.Currency
+					p.Amount, p.Currency = *p.USD, "USD"
+					converted = true
+				}
+				ps[j] = p
+			}
+			r.Payments = ps
+		}
+		out[i] = r
+	}
+	return out, converted
+}
+
 // Amount is money in one currency.
 type Amount struct {
 	Currency string
