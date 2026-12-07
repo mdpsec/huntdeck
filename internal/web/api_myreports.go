@@ -206,7 +206,8 @@ type apiAnalyticsAgreement struct {
 	Match      int `json:"match"`
 	Upgraded   int `json:"upgraded"`
 	Downgraded int `json:"downgraded"`
-	Changed    int `json:"changed"` // changed, from what the platform doesn't say
+	Changed    int `json:"changed"`   // changed, from what the platform doesn't say
+	NotRated   int `json:"not_rated"` // closed as not applicable, out of scope or spam: not a rating
 	Unknown    int `json:"unknown"`
 }
 
@@ -304,7 +305,7 @@ func (s *server) apiReportsAnalytics(w http.ResponseWriter, r *http.Request) {
 		Rejected: a.Rejected, Acceptance: rateJSON(a.Acceptance), DuplicateRate: rateJSON(a.DuplicateRate), Earned: amountsJSON(a.Earned),
 		MainCurrency: a.Main, PerWeek: math.Round(a.PerWeek*100) / 100, PerMonth: math.Round(a.PerMonth*100) / 100,
 		EarnedPerMonth: math.Round(a.EarnedPerMonth*100) / 100, Times: timesJSON(a.Times),
-		Agreement: apiAnalyticsAgreement{a.Agreement.Match, a.Agreement.Upgraded, a.Agreement.Downgraded, a.Agreement.Changed, a.Agreement.Unknown},
+		Agreement: apiAnalyticsAgreement{a.Agreement.Match, a.Agreement.Upgraded, a.Agreement.Downgraded, a.Agreement.Changed, a.Agreement.NotRated, a.Agreement.Unknown},
 		Months:    []apiAnalyticsMonth{}, Severities: []apiAnalyticsSeverity{}, Platforms: []apiAnalyticsPlatform{}, Programs: []apiAnalyticsProgram{}}
 	if !rg.From.IsZero() {
 		from := rg.From.UTC()

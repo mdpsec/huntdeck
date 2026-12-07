@@ -78,13 +78,18 @@ func (s SeverityRow) Average() float64 {
 }
 
 // Agreement counts how triage treated the severity decided reports were
-// submitted with.
+// submitted with. NotRated are those closed as not applicable, out of scope
+// or spam (NotRated); Unknown the others without both severities.
 type Agreement struct {
-	Match, Upgraded, Downgraded, Changed, Unknown int
+	Match, Upgraded, Downgraded, Changed, NotRated, Unknown int
 }
 
 // Known is how many reports the comparison covers.
 func (a Agreement) Known() int { return a.Match + a.Upgraded + a.Downgraded + a.Changed }
+
+// Total is every decided report counted, comparable or not: what the
+// page's shares are of, so they add up to the whole.
+func (a Agreement) Total() int { return a.Known() + a.NotRated + a.Unknown }
 
 // PlatformRow is one platform's reports.
 type PlatformRow struct {
@@ -257,6 +262,12 @@ func Analyse(all []store.MyReport, rg Range, zone *time.Location, published map[
 		if Decided(r.State) {
 			a.Decided++
 			switch AgreementOf(r) {
+			case "":
+				if NotRated(r.State) {
+					a.Agreement.NotRated++
+				} else {
+					a.Agreement.Unknown++
+				}
 			case "match":
 				a.Agreement.Match++
 			case "upgraded":

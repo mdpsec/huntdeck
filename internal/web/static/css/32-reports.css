@@ -102,6 +102,8 @@ svg.agree { display: block; width: 100%; height: 12px; margin-bottom: 10px; bord
 .a-up { fill: var(--info); background: var(--info); }
 .a-down { fill: var(--warn); background: var(--warn); }
 .a-changed { fill: var(--faint); background: var(--faint); }
+.a-na { fill: var(--muted); background: var(--muted); }
+.a-unrated { fill: var(--faint); background: var(--faint); opacity: .5; }
 .kv th .sw { margin: 0 6px 0 0; }
 
 /* A program's "Your reports" (partials/program-mine.html). */

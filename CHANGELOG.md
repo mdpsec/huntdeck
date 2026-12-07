@@ -5,6 +5,21 @@ the API under `/api/v1` and `/api/v2`, the configuration variables and the
 database (upgraded in place on start) stay compatible within a major
 version.
 
+## Unreleased
+
+- Analytics: a report closed as informative counts as lowered by triage
+  (to None), whatever severity it still shows; the reports API's
+  `severity_agreement` says `downgraded` for it too.
+- Analytics: reports closed as not applicable, out of scope or spam aren't
+  ratings, so they no longer count as kept, raised or lowered by whatever
+  severity they still show: they're **Not comparable (NA/OOS)** (the
+  analytics API's `severity_agreement.not_rated`), apart from the other
+  reports without both severities, **Not comparable (unrated)**. The
+  reports API's `severity_agreement` is empty for them. The box's shares
+  are now of every decided report in it, NA/OOS included, so they add up to
+  100%, and NA/OOS has its own part of the bar; the "changed, from what not
+  known" and "unrated" rows show only when there are such reports.
+
 ## v1.5.4 (2026-12-05)
 
 - Earnings show in US dollars: a payment in another currency counts at its

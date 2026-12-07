@@ -46,7 +46,7 @@ func TestAnalyse(t *testing.T) {
 		a.Months[1].Earned != 100 || a.Months[2].Cumulative != 1100 || a.Months[2].Rejected != 1 || a.Months[2].Open != 1 {
 		t.Errorf("months %+v", a.Months)
 	}
-	if a.Agreement != (Agreement{Match: 1, Upgraded: 1, Changed: 1, Unknown: 1}) {
+	if a.Agreement != (Agreement{Match: 1, Upgraded: 1, Changed: 1, NotRated: 1}) {
 		t.Errorf("agreement %+v", a.Agreement)
 	}
 	high := a.Severities[1]

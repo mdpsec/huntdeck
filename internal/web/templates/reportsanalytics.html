@@ -50,16 +50,17 @@
 </section>
 <section class="panel bx" data-box="agreement" data-place="6 6" data-place-wide="6 6" data-title="Triage and your severity">
   <div class="panel-head"><h2>Triage and your severity</h2><span class="aside">decided reports</span></div>
-  {{with .Agreement}}{{$k := .Known}}<div class="panel-body">
+  {{with .Agreement}}{{$k := .Total}}<div class="panel-body">
     {{with $.Data.AgreeBar}}<svg class="agree" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="How triage treated your severities">{{range .}}<rect class="{{.Class}}" x="{{.X}}" y="0" width="{{.W}}" height="6"><title>{{.Title}}</title></rect>{{end}}</svg>{{end}}
     <table class="kv">
       <tr><th><span class="sw a-match"></span>Kept as submitted</th><td class="num">{{num .Match}}</td><td class="num muted">{{$.Data.Share .Match $k}}</td></tr>
       <tr><th><span class="sw a-up"></span>Raised by triage</th><td class="num">{{num .Upgraded}}</td><td class="num muted">{{$.Data.Share .Upgraded $k}}</td></tr>
       <tr><th><span class="sw a-down"></span>Lowered by triage</th><td class="num">{{num .Downgraded}}</td><td class="num muted">{{$.Data.Share .Downgraded $k}}</td></tr>
-      <tr><th><span class="sw a-changed"></span>Changed, from what not known</th><td class="num">{{num .Changed}}</td><td class="num muted">{{$.Data.Share .Changed $k}}</td></tr>
-      <tr><th>Not comparable</th><td class="num">{{num .Unknown}}</td><td class="num muted" title="No severity submitted or rated">—</td></tr>
+      {{if .Changed}}<tr><th><span class="sw a-changed"></span>Changed, from what not known</th><td class="num">{{num .Changed}}</td><td class="num muted">{{$.Data.Share .Changed $k}}</td></tr>{{end}}
+      <tr><th title="Closed as not applicable, out of scope or spam: not a rating, whatever severity it shows"><span class="sw a-na"></span>Not comparable (NA/OOS)</th><td class="num">{{num .NotRated}}</td><td class="num muted">{{$.Data.Share .NotRated $k}}</td></tr>
+      {{if .Unknown}}<tr><th title="No severity submitted, or none rated"><span class="sw a-unrated"></span>Not comparable (unrated)</th><td class="num">{{num .Unknown}}</td><td class="num muted">{{$.Data.Share .Unknown $k}}</td></tr>{{end}}
     </table>
-    <p class="note">Bugcrowd says triage changed a priority, never from what: those count as changed unless you enter what you submitted.</p>
+    <p class="note">A report closed as informative counts as lowered to None, whatever severity it still shows.{{if .Changed}} Bugcrowd says triage changed a priority, never from what: those count as changed unless you enter what you submitted.{{end}}</p>
   </div>{{end}}
 </section>
 <section class="panel bx" data-box="platforms" data-place="0 12" data-place-wide="0 6" data-title="Platforms">

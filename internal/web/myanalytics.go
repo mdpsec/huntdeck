@@ -261,7 +261,7 @@ type agreePart struct {
 // AgreeBar splits a bar by how triage treated the severities.
 func (v analyticsView) AgreeBar() []agreePart {
 	a := v.Agreement
-	k := a.Known()
+	k := a.Total()
 	if k == 0 {
 		return nil
 	}
@@ -271,7 +271,8 @@ func (v analyticsView) AgreeBar() []agreePart {
 		class, title string
 		n            int
 	}{{"a-match", "Kept as submitted", a.Match}, {"a-up", "Raised by triage", a.Upgraded}, {"a-down", "Lowered by triage", a.Downgraded},
-		{"a-changed", "Changed, from what not known", a.Changed}} {
+		{"a-changed", "Changed, from what not known", a.Changed}, {"a-na", "Not comparable (NA/OOS)", a.NotRated},
+		{"a-unrated", "Not comparable (unrated)", a.Unknown}} {
 		if p.n == 0 {
 			continue
 		}
