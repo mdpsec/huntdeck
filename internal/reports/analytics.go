@@ -42,6 +42,7 @@ type Analytics struct {
 	Months                    []Month
 	Severities                []SeverityRow
 	Agreement                 Agreement
+	Originals                 Originals // duplicates against their originals
 	Platforms                 []PlatformRow
 	Programs                  []ProgramRow
 	Times                     Times
@@ -196,6 +197,7 @@ func Analyse(all []store.MyReport, rg Range, zone *time.Location, published map[
 			inRange = append(inRange, r)
 		}
 	}
+	a.Originals = analyseOriginals(inRange)
 	a.Earned = Earned(all, func(p store.MyPayment) bool { return rg.has(p.AwardedAt) })
 	if len(a.Earned) > 0 {
 		a.Main = a.Earned[0].Currency

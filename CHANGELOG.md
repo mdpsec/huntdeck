@@ -7,6 +7,35 @@ version.
 
 ## Unreleased
 
+- Duplicates show the report they duplicate, where the platform says:
+  HackerOne its ID and, with the website login, its severity, CVSS score,
+  state and submission date (the report page's "Duplicate of" box);
+  Bugcrowd its title, target, submission date and a severity taken from
+  the default priority of its VRT entry (Bugcrowd doesn't show the
+  original's priority, but triage moves the duplicate to that entry; where
+  the entry's priority varies, the priority triage set on the duplicate);
+  Intigriti its ID. A duplicate of one of your own reports takes all of it
+  from that report, its earnings included. The report page shows it, links
+  to it and says how many days behind yours came; the reports API adds
+  `duplicate_of_url`, `duplicate_of_report_id`, `original_severity` (with
+  `original_severity_source`), `original_cvss`, `original_submitted_at`,
+  `days_behind`, `original_state`, `original_bounty`, `original_title`,
+  `original_vrt`, `original_target` and `original_versus`, and fills
+  `duplicate_of`. The duplicates you already have are read again once,
+  over the next polls.
+- Bugcrowd: the VRT entry a report was submitted with, from its revisions
+  when triage changed it, so the severity you submitted at is known for
+  those too; the report page shows the VRT submitted and now, and the
+  reports API adds `submitted_vrt`, `vrt`, their severities and
+  `vrt_change`.
+- API: the schema describes the new report fields and lists the values
+  each takes.
+- Reports: a **Duplicate** status in the rail (and `status=duplicate` in
+  the API).
+- Analytics: **Duplicates and their originals**, the original's severity
+  against the one you submitted (lower, the same, higher, or None or N/A
+  on their own), in all, by platform and by your severity, with the median
+  days behind; the analytics API's `duplicate_originals`.
 - Analytics: a report closed as informative counts as lowered by triage
   (to None), whatever severity it still shows; the reports API's
   `severity_agreement` says `downgraded` for it too.

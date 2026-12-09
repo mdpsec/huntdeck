@@ -20,6 +20,7 @@ import (
 const vrtPath = "/vulnerability-rating-taxonomy"
 
 type vrtNode struct {
+	ID       string    `json:"id"`
 	Name     string    `json:"name"`
 	Priority *int      `json:"priority"`
 	Children []vrtNode `json:"children"`
@@ -62,4 +63,67 @@ func vrtFind(nodes []vrtNode, rest string) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// entryPriority is the default priority of the entry named (or with the ID)
+// given, wherever it sits: a duplicate's activity names its original's VRT
+// entry by its last part alone ("Modify Sensitive Information(Iterable
+// Object Identifiers)"). False when no entry has that name, or entries
+// that do have different priorities, or none.
+func (t vrtTaxonomy) entryPriority(name string) (int, bool) {
+	name = strings.Join(strings.Fields(name), " ")
+	if name == "" {
+		return 0, false
+	}
+	found := 0
+	var walk func([]vrtNode) bool
+	walk = func(nodes []vrtNode) bool {
+		for _, n := range nodes {
+			if strings.EqualFold(strings.Join(strings.Fields(n.Name), " "), name) || (n.ID != "" && n.ID == name) {
+				if n.Priority == nil || *n.Priority < 1 || *n.Priority > 5 || (found != 0 && found != *n.Priority) {
+					return false
+				}
+				found = *n.Priority
+			}
+			if !walk(n.Children) {
+				return false
+			}
+		}
+		return true
+	}
+	if !walk(t.Content) || found == 0 {
+		return 0, false
+	}
+	return found, true
+}
+
+// lineageOfID turns an entry's ID path, as the submission's revisions
+// show it ("broken_access_control.idor.modify_sensitive_information"),
+// into its names joined as a report's lineage, with the entry's default
+// priority (0 when it has none). False when the path isn't in the
+// taxonomy (an entry since renamed or removed).
+func (t vrtTaxonomy) lineageOfID(path string) (string, int, bool) {
+	nodes, names, prio := t.Content, []string(nil), 0
+	for id := range strings.SplitSeq(strings.TrimSpace(path), ".") {
+		var next *vrtNode
+		for i := range nodes {
+			if nodes[i].ID == id {
+				next = &nodes[i]
+				break
+			}
+		}
+		if next == nil {
+			return "", 0, false
+		}
+		names = append(names, strings.Join(strings.Fields(next.Name), " "))
+		prio = 0
+		if p := next.Priority; p != nil && *p >= 1 && *p <= 5 {
+			prio = *p
+		}
+		nodes = next.Children
+	}
+	if len(names) == 0 {
+		return "", 0, false
+	}
+	return strings.Join(names, " > "), prio, true
 }

@@ -103,7 +103,7 @@ curl -s -X POST "http://127.0.0.1:8080/api/v1/programs/hackerone/<handle>/creden
 
 **Your reports.** `/api/v1/reports` lists the reports on the Reports page,
 latest activity first by default (`sort=submitted|activity|bounty|severity|program|state`),
-with its filters (`status=open|you|stale|unpaid|valid|closed|paid`,
+with its filters (`status=open|you|stale|unpaid|valid|duplicate|closed|paid`,
 `platform`, `state`, `severity` and `year`, several comma-separated, `since`,
 `q` to search titles and programs; every report unless `status` says
 otherwise), paged with `limit` (default 100, max 1000) and `offset`, each with its program,
@@ -112,9 +112,32 @@ dates, who it waits on, its payments and earnings per currency. Each payment
 keeps the amount and currency paid, with `amount_usd` (at its award day's
 exchange rate; null without one, or with `HUNTDECK_EXCHANGE_RATES=false`)
 and `by_hand` (a payment the user added to a synced report, such as a
-make-it-right payment the platform doesn't show).
+make-it-right payment the platform doesn't show). A duplicate carries what
+its platform shows about the report it duplicates: `duplicate_of` (its ID,
+from HackerOne and Intigriti) and `duplicate_of_url`, `original_severity`
+(`na` where the platform shows it unrated) with `original_severity_source`
+(`platform` where HackerOne shows it, `bug_type` where it's the default
+priority of the VRT entry Bugcrowd names for it, `triage` where that
+entry's priority varies and it's the priority triage set on yours as it
+marked it a duplicate, `screenshot`,
+`own_report`, or empty when not known), `original_cvss`,
+`original_submitted_at`, `days_behind` (whole days after the original yours
+came), `original_state`, Bugcrowd's `original_title`, `original_vrt` and
+`original_target`, and `original_versus` (the original's severity against
+the one you submitted: `lower`, `same`, `higher`, `none` for an original
+rated None, `na` for an unrated one, or empty). When the original is one of
+your own reports, `duplicate_of_report_id` names it and the `original_`
+fields come from it, `original_bounty` (with `original_bounty_currency`)
+included; no platform shows another hunter's bounty. A Bugcrowd report has
+`submitted_vrt` and `vrt` (its VRT entry when submitted and now) with
+`submitted_vrt_severity`, `vrt_severity` and `vrt_change` (`lowered`,
+`raised` or `kept`); on Bugcrowd, `original_versus` compares with
+`submitted_vrt_severity` where it's known, else `submitted_severity`. The schema at
+`/api/v1/openapi.json` describes each field and the values it takes.
 `/api/v1/reports/analytics` is the Analytics page as numbers (`range`, or
-`from` and `to` months). They hold titles and states only, never write-ups
+`from` and `to` months); `duplicate_originals` counts the range's
+duplicates by how their originals compare, in all, by platform and by the
+severity you submitted. They hold titles and states only, never write-ups
 or comments.
 
 Target filters: `kind` (wildcards, domains, urls, ips, cidrs, `roots` for

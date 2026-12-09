@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mdpsec/huntdeck/internal/platform"
 	"github.com/mdpsec/huntdeck/internal/reports"
 	"github.com/mdpsec/huntdeck/internal/store"
 )
@@ -31,6 +32,7 @@ var reportGroups = []struct {
 	{"stale", "Gone quiet", "Not decided yet, and no word from the program for a while (Settings › Reports sets how long)", true},
 	{"unpaid", "Awaiting bounty", "Valid, with nothing paid yet", true},
 	{"valid", "Valid", "Accepted, resolved, or valid but not to be fixed", false},
+	{"duplicate", "Duplicate", "Closed as a duplicate of an earlier report", false},
 	{"closed", "Closed", "Decided and not open", false},
 	{"paid", "Paid", "Earned a bounty, bonus or retest", false},
 }
@@ -58,6 +60,8 @@ func inReportGroup(r store.MyReport, group string, now time.Time, quiet time.Dur
 		return reports.Stale(r, now, quiet)
 	case "valid":
 		return reports.Valid(r.State)
+	case "duplicate":
+		return r.State == platform.ReportDuplicate
 	case "closed":
 		return !reports.Open(r.State)
 	case "paid":

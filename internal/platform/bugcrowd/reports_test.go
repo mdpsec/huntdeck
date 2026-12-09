@@ -53,6 +53,14 @@ func TestFetchReports(t *testing.T) {
 		dup.SeverityChanged || dup.ClosedAt == nil || len(dup.Payments) != 0 || !dup.PaymentsKnown {
 		t.Errorf("dup: %+v", dup)
 	}
+	if o := dup.Original; o == nil || o.Severity != platform.SeverityMedium || o.SeverityFrom != platform.OriginalFromBugType ||
+		o.SubmittedAt == nil || o.SubmittedAt.Format("2006-01-02 15:04") != "2026-01-27 00:25" || o.State != "" || dup.DuplicateOf != "" ||
+		o.Title != "Session cookie sent over HTTP" || o.VRT != "Over HTTP" || o.Target != "Acme Web" {
+		t.Errorf("dup's original %+v (duplicate of %q), want P3 from its VRT entry's default, submitted 27 Jan, its title, VRT and target, no ID", o, dup.DuplicateOf)
+	}
+	if ato.Original != nil {
+		t.Errorf("ato isn't a duplicate, but has an original: %+v", ato.Original)
+	}
 	if hdr.Detailed || hdr.State != platform.ReportNew || hdr.WaitingOn != "you" {
 		t.Errorf("header report (feed refused): %+v", hdr)
 	}

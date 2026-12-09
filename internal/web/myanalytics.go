@@ -237,6 +237,23 @@ func (analyticsView) Versus(s reports.Stat, h *float64) string {
 }
 
 // Share shows n of a total as a percentage.
+// OrigRow is a row of the duplicates' box, for its template.
+func (analyticsView) OrigRow(r reports.OriginalsRow) originalsRow { return originalsRow{r} }
+
+// originalsRow is one row of the duplicates' box.
+type originalsRow struct{ reports.OriginalsRow }
+
+// Share is n's share of the row's compared duplicates.
+func (r originalsRow) Share(n int) string { return analyticsView{}.Share(n, r.Known()) }
+
+// Behind shows the median of the row's days behind their originals.
+func (r originalsRow) Behind() string {
+	if r.DaysBehind.N == 0 {
+		return "—"
+	}
+	return humanize.Days(r.DaysBehind.Median)
+}
+
 func (analyticsView) Share(n, of int) string {
 	if of == 0 {
 		return "—"

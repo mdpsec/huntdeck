@@ -95,6 +95,7 @@ svg.bc-months { display: block; width: 100%; height: 18px; margin-top: 4px; over
 .atable .c-prog { max-width: 320px; }
 .aboard .atable th, .aboard .atable td { padding-inline: 10px; }
 .atable tr.overall td { font-weight: 600; }
+.atable tr.sub th { padding-top: 14px; border-top: 1px solid var(--border); }
 .atime.good b { color: var(--good); }
 .atime.bad b { color: var(--bad); }
 svg.agree { display: block; width: 100%; height: 12px; margin-bottom: 10px; border-radius: 3px; overflow: hidden; }

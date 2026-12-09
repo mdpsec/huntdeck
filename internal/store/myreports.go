@@ -199,6 +199,22 @@ func (t *Tx) saveReport(ctx context.Context, platformName string, r platform.Rep
 			return nil, err
 		}
 	}
+	if o := r.Original; o != nil {
+		// What the platform says about the original now; what it no longer
+		// says (nil) keeps what it said before.
+		if _, err := t.tx.ExecContext(ctx, `UPDATE my_reports SET original_severity = ?, original_severity_from = ?,
+			original_cvss = ?, original_submitted_at = ?, original_state = ?, original_title = ?, original_vrt = ?,
+			original_target = ? WHERE id = ?`,
+			o.Severity, o.SeverityFrom, o.CVSS, tsPtr(o.SubmittedAt), o.State, o.Title, o.VRT, o.Target, id); err != nil {
+			return nil, err
+		}
+	}
+	if v := r.VRT; v != nil {
+		if _, err := t.tx.ExecContext(ctx, `UPDATE my_reports SET submitted_vrt = ?, submitted_vrt_severity = ?, vrt = ?,
+			vrt_severity = ? WHERE id = ?`, v.Submitted, v.SubmittedSeverity, v.Now, v.NowSeverity, id); err != nil {
+			return nil, err
+		}
+	}
 	if r.Detailed {
 		if _, err := t.tx.ExecContext(ctx, `DELETE FROM my_report_events WHERE report_id = ?`, id); err != nil {
 			return nil, err

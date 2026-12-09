@@ -9,6 +9,8 @@ package hackerone
 //     bounties, who commented when). Only the first run reads them all.
 //   - GET /hackers/payments/earnings, every page (usually one): bounties,
 //     bonuses and retests with their currency, by report.
+//   - With the website login, one GraphQL query for each duplicate whose
+//     details are read: what it shows about the original (originals.go).
 //
 // Never kept: vulnerability_information (the write-up), activity messages,
 // attachments and anyone's name. Verified against a real account
@@ -88,10 +90,11 @@ type severityJSON struct {
 type activityJSON struct {
 	Type       string `json:"type"`
 	Attributes struct {
-		CreatedAt    *string `json:"created_at"`
-		Internal     *bool   `json:"internal"`
-		BountyAmount string  `json:"bounty_amount"`
-		BonusAmount  string  `json:"bonus_amount"`
+		CreatedAt        *string         `json:"created_at"`
+		Internal         *bool           `json:"internal"`
+		BountyAmount     string          `json:"bounty_amount"`
+		BonusAmount      string          `json:"bonus_amount"`
+		OriginalReportID json.RawMessage `json:"original_report_id"` // activity-bug-duplicate's
 	} `json:"attributes"`
 	Relationships struct {
 		Actor struct {
@@ -137,7 +140,8 @@ func (c *Client) FetchReports(ctx context.Context, known map[string]string, maxD
 	})
 	var batch []platform.Report
 	details := 0
-	var detailErr error
+	var detailErr, origErr error
+	retryOrig := true
 	for _, rj := range list {
 		r := convertReport(rj)
 		if r.Key == "" || r.SubmittedAt.IsZero() {
@@ -160,6 +164,20 @@ func (c *Client) FetchReports(ctx context.Context, known map[string]string, maxD
 				detailErr = fmt.Errorf("hackerone: report %s: %w", r.Key, err)
 			} else {
 				addReportDetail(&r, d.Data)
+				if r.State == platform.ReportDuplicate && c.loggedIn() {
+					if origErr == nil {
+						if err := c.addOriginal(ctx, &r); err != nil {
+							if ctx.Err() != nil {
+								return false, err
+							}
+							origErr = fmt.Errorf("hackerone: report %s's original: %w", r.Key, err)
+							retryOrig = retryOriginal(err)
+						}
+					}
+					if origErr != nil && retryOrig {
+						r.Marker = "" // its details, and the original, are read again next run
+					}
+				}
 			}
 		}
 		batch = append(batch, r)
@@ -175,7 +193,7 @@ func (c *Client) FetchReports(ctx context.Context, known map[string]string, maxD
 			return false, err
 		}
 	}
-	return true, errors.Join(detailErr, earnErr)
+	return true, errors.Join(detailErr, earnErr, origErr)
 }
 
 // hackerOneStates maps a report's state to HuntDeck's. needs-more-info is
@@ -286,6 +304,11 @@ func addReportDetail(r *platform.Report, d reportJSON) {
 			continue
 		}
 		mine := reporter != "" && a.Relationships.Actor.Data.ID == reporter
+		if a.Type == "activity-bug-duplicate" {
+			if id := strings.Trim(string(a.Attributes.OriginalReportID), `"`); id != "" && id != "null" {
+				r.DuplicateOf = id
+			}
+		}
 		switch a.Type {
 		case "activity-comment":
 			r.Comments++

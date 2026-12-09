@@ -54,7 +54,7 @@ func TestFetchReports(t *testing.T) {
 		rate.WaitingOn != "you" || !rate.Unread {
 		t.Errorf("rate limit: %+v", rate)
 	}
-	if dup.State != platform.ReportDuplicate || dup.RawState != "Closed: Duplicate" || dup.ProgramName != "Not in HuntDeck" {
+	if dup.State != platform.ReportDuplicate || dup.RawState != "Closed: Duplicate" || dup.ProgramName != "Not in HuntDeck" || dup.DuplicateOf != "GLOB-ORIG0001" {
 		t.Errorf("duplicate: %+v", dup)
 	}
 	for _, r := range got {

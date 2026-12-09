@@ -31,37 +31,38 @@ type apiReportProgram struct {
 }
 
 type apiMyReportRow struct {
-	ID                int64              `json:"id"`
-	Platform          string             `json:"platform"`
-	Key               string             `json:"key"` // the platform's own ID
-	Program           apiReportProgram   `json:"program"`
-	Title             string             `json:"title"`
-	URL               string             `json:"url"`
-	State             string             `json:"state"`
-	RawState          string             `json:"platform_state"`
-	Severity          string             `json:"severity"`
-	SeverityLabel     string             `json:"severity_label"`
-	SubmittedSeverity string             `json:"submitted_severity"`
-	Agreement         string             `json:"severity_agreement"` // match, upgraded, downgraded, changed or ""
-	CVSS              *float64           `json:"cvss"`
-	SubmittedAt       time.Time          `json:"submitted_at"`
-	FirstResponseAt   *time.Time         `json:"first_response_at"`
-	TriagedAt         *time.Time         `json:"triaged_at"`
-	FirstBountyAt     *time.Time         `json:"first_bounty_at"`
-	ClosedAt          *time.Time         `json:"closed_at"`
-	LastActivityAt    *time.Time         `json:"last_activity_at"`
-	WaitingOn         string             `json:"waiting_on"` // you, program or ""
-	NeedsYou          bool               `json:"needs_you"`
-	Stale             bool               `json:"gone_quiet"`
-	Comments          int                `json:"comments"`
-	DuplicateOf       string             `json:"duplicate_of"`
-	Source            string             `json:"source"` // platform or manual
-	GoneAt            *time.Time         `json:"gone_at"`
-	SnoozedUntil      *time.Time         `json:"snoozed_until"`
-	Muted             bool               `json:"muted"`
-	Edited            []string           `json:"edited"` // fields set by hand, which syncs leave alone
-	Earned            []apiAmount        `json:"earned"`
-	Payments          []apiReportPayment `json:"payments"`
+	ID                int64            `json:"id"`
+	Platform          string           `json:"platform"`
+	Key               string           `json:"key"` // the platform's own ID
+	Program           apiReportProgram `json:"program"`
+	Title             string           `json:"title"`
+	URL               string           `json:"url"`
+	State             string           `json:"state"`
+	RawState          string           `json:"platform_state"`
+	Severity          string           `json:"severity"`
+	SeverityLabel     string           `json:"severity_label"`
+	SubmittedSeverity string           `json:"submitted_severity"`
+	Agreement         string           `json:"severity_agreement"` // match, upgraded, downgraded, changed or ""
+	CVSS              *float64         `json:"cvss"`
+	SubmittedAt       time.Time        `json:"submitted_at"`
+	FirstResponseAt   *time.Time       `json:"first_response_at"`
+	TriagedAt         *time.Time       `json:"triaged_at"`
+	FirstBountyAt     *time.Time       `json:"first_bounty_at"`
+	ClosedAt          *time.Time       `json:"closed_at"`
+	LastActivityAt    *time.Time       `json:"last_activity_at"`
+	WaitingOn         string           `json:"waiting_on"` // you, program or ""
+	NeedsYou          bool             `json:"needs_you"`
+	Stale             bool             `json:"gone_quiet"`
+	Comments          int              `json:"comments"`
+	DuplicateOf       string           `json:"duplicate_of"` // the original's ID on the platform, when it says
+	apiReportOriginal
+	Source       string             `json:"source"` // platform or manual
+	GoneAt       *time.Time         `json:"gone_at"`
+	SnoozedUntil *time.Time         `json:"snoozed_until"`
+	Muted        bool               `json:"muted"`
+	Edited       []string           `json:"edited"` // fields set by hand, which syncs leave alone
+	Earned       []apiAmount        `json:"earned"`
+	Payments     []apiReportPayment `json:"payments"`
 }
 
 type apiAmount struct {
@@ -97,7 +98,7 @@ func myReportJSON(r store.MyReport, now time.Time, quiet time.Duration) apiMyRep
 		ClosedAt: r.ClosedAt, LastActivityAt: r.LastActivityAt, WaitingOn: r.WaitingOn, NeedsYou: reports.NeedsYou(r, now),
 		Stale: reports.Stale(r, now, quiet), Comments: r.Comments, DuplicateOf: r.DuplicateOf, Source: r.Source, GoneAt: r.GoneAt,
 		SnoozedUntil: r.SnoozedUntil, Muted: r.Muted, Edited: []string{}, Earned: amountsJSON(reports.ReportEarned(r)),
-		Payments: []apiReportPayment{}}
+		Payments: []apiReportPayment{}, apiReportOriginal: reportOriginalJSON(r)}
 	for _, f := range store.EditableReportFields {
 		if r.Edits[f] {
 			row.Edited = append(row.Edited, f)
@@ -171,6 +172,7 @@ type apiReportsAnalyticsJSON struct {
 	Months         []apiAnalyticsMonth    `json:"months"`
 	Severities     []apiAnalyticsSeverity `json:"severities"`
 	Agreement      apiAnalyticsAgreement  `json:"severity_agreement"`
+	Originals      apiAnalyticsOriginals  `json:"duplicate_originals"`
 	Times          apiReportTimes         `json:"times"`
 	Platforms      []apiAnalyticsPlatform `json:"platforms"`
 	Programs       []apiAnalyticsProgram  `json:"programs"`
@@ -306,6 +308,7 @@ func (s *server) apiReportsAnalytics(w http.ResponseWriter, r *http.Request) {
 		MainCurrency: a.Main, PerWeek: math.Round(a.PerWeek*100) / 100, PerMonth: math.Round(a.PerMonth*100) / 100,
 		EarnedPerMonth: math.Round(a.EarnedPerMonth*100) / 100, Times: timesJSON(a.Times),
 		Agreement: apiAnalyticsAgreement{a.Agreement.Match, a.Agreement.Upgraded, a.Agreement.Downgraded, a.Agreement.Changed, a.Agreement.NotRated, a.Agreement.Unknown},
+		Originals: originalsJSON(a.Originals),
 		Months:    []apiAnalyticsMonth{}, Severities: []apiAnalyticsSeverity{}, Platforms: []apiAnalyticsPlatform{}, Programs: []apiAnalyticsProgram{}}
 	if !rg.From.IsZero() {
 		from := rg.From.UTC()

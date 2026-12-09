@@ -96,6 +96,20 @@
       <td class="num">{{range $i, $a := .Earned}}{{if $i}} + {{end}}<span title="{{moneyFull $a.Value $a.Currency}}">{{money $a.Value $a.Currency}}</span>{{else}}<span class="zero">—</span>{{end}}</td></tr>{{else}}<tr><td colspan="5" class="empty-state small">No valid or paid reports in this range.</td></tr>{{end}}</tbody>
   </table></div>
 </section>
+<section class="panel bx" data-box="originals" data-place="0 12" data-place-wide="6 6" data-title="Duplicates and their originals">
+  <div class="panel-head"><h2>Duplicates and their originals</h2><span class="aside">the original's severity against the one you submitted</span></div>
+  {{with .Originals}}{{if .All.Duplicates}}<div class="table-wrap"><table class="atable originals">
+    <thead><tr><th>Duplicates</th><th class="num">All</th><th class="num" title="The original is rated lower than you submitted yours">Original lower</th><th class="num" title="Rated the same as you submitted yours">Same</th><th class="num" title="Rated higher than you submitted yours">Higher</th><th class="num" title="The original is rated None">None</th><th class="num" title="The original is unrated (N/A)">N/A</th><th class="num" title="Either severity isn't known: the platform doesn't show the original's, or what you submitted isn't known">Not known</th><th class="num" title="Median time between the original's submission and yours">Behind</th></tr></thead>
+    <tbody>
+      {{with .All}}<tr class="overall"><td>All duplicates</td>{{template "aorig" ($.Data.OrigRow .)}}</tr>{{end}}
+      {{range .Platforms}}<tr><td>{{template "ptag" .Key}} {{platformLabel .Key}}</td>{{template "aorig" ($.Data.OrigRow .)}}</tr>{{end}}
+      <tr class="sub"><th colspan="9">By what you submitted</th></tr>
+      {{range .Severities}}<tr><td>{{if .Key}}<span class="sev {{.Key}}">{{.Key}}</span>{{else}}<span class="muted">Not known</span>{{end}}</td>{{template "aorig" ($.Data.OrigRow .)}}</tr>{{end}}
+    </tbody>
+  </table></div>
+  <p class="note">HackerOne shows the original's severity. Bugcrowd doesn't, so it's the default priority of the original's bug type (VRT), which triage moves your report to as it marks it a duplicate (where that varies, the priority triage set on yours); there, what you submitted is the default priority of the VRT entry you chose where that's known, else the severity you submitted as. A duplicate of your own report compares with that report.</p>
+  {{else}}<div class="panel-body"><p class="muted">No duplicates in this range.</p></div>{{end}}{{end}}
+</section>
 </div>
 <script src="{{static "board.js"}}"></script>
 {{end}}
@@ -104,3 +118,8 @@
 {{define "aprog"}}<div class="pn">{{template "ptag" .Platform}}{{if .ProgramID}}<a class="name" href="/programs/{{.Platform}}/{{.Handle}}" title="{{.Name}}">{{.Name}}</a>{{else}}<span class="name" title="{{.Name}}">{{or .Name "—"}}</span>{{end}}{{if .Private}} <span class="chip private">private</span>{{end}}</div>{{end}}
 
 {{define "atime"}}{{$y := index . 0}}{{$t := index . 1}}{{$v := index . 2}}<td class="num atime{{with $v}} {{.}}{{end}}">{{if or $y $t}}<b>{{or $y "—"}}</b> <span class="muted">/ {{or $t "—"}}</span>{{else}}<span class="zero">—</span>{{end}}</td>{{end}}
+{{define "aorig"}}<td class="num">{{num .Duplicates}}</td>
+  <td class="num" title="{{.Share .Lower}} of those compared">{{num .Lower}}</td><td class="num" title="{{.Share .Same}} of those compared">{{num .Same}}</td>
+  <td class="num" title="{{.Share .Higher}} of those compared">{{num .Higher}}</td><td class="num" title="{{.Share .None}} of those compared">{{num .None}}</td>
+  <td class="num" title="{{.Share .NA}} of those compared">{{num .NA}}</td>
+  <td class="num muted">{{num .Unknown}}</td><td class="num" title="median of {{num .DaysBehind.N}} with the original's date">{{.Behind}}</td>{{end}}

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mdpsec/huntdeck/internal/platform"
 )
 
 // MyReport is one of the user's reports as stored, with its payments.
@@ -42,14 +44,23 @@ type MyReport struct {
 	Comments          int
 	Unread            bool
 	DuplicateOf       string
-	Source            string
-	GoneAt            *time.Time
-	SnoozedUntil      *time.Time
-	Muted             bool
-	Edits             map[string]bool
-	FirstSeenAt       time.Time
-	UpdatedAt         time.Time
-	Payments          []MyPayment
+	// Original is what the platform showed about the report this one
+	// duplicates; nil when it showed nothing (or it isn't a duplicate).
+	Original *platform.ReportOriginal
+	// OriginalID and OriginalURL are the original's, when it's one of the
+	// user's own reports on the same platform (Original then comes from
+	// it).
+	OriginalID   *int64
+	OriginalURL  string
+	VRT          *platform.ReportVRT // nil when none is known
+	Source       string
+	GoneAt       *time.Time
+	SnoozedUntil *time.Time
+	Muted        bool
+	Edits        map[string]bool
+	FirstSeenAt  time.Time
+	UpdatedAt    time.Time
+	Payments     []MyPayment
 }
 
 // MyPayment is money a report earned.
@@ -102,7 +113,11 @@ const myReportCols = `r.id, r.platform, r.report_key, r.program_id, COALESCE(p.h
 	COALESCE(p.private, 0), r.title, r.url, r.state, r.raw_state, r.severity, r.severity_label, r.submitted_severity,
 	r.severity_changed, r.cvss_score, r.submitted_at, r.first_response_at, r.triaged_at, r.first_bounty_at, r.closed_at,
 	r.last_activity_at, r.last_program_activity_at, r.last_hunter_activity_at, r.waiting_on, r.comments, r.unread,
-	r.duplicate_of, r.source, r.gone_at, r.snoozed_until, r.muted, r.edits, r.first_seen_at, r.updated_at`
+	r.duplicate_of, r.source, r.gone_at, r.snoozed_until, r.muted, r.edits, r.first_seen_at, r.updated_at,
+	r.original_severity, r.original_severity_from, r.original_cvss, r.original_submitted_at, r.original_state,
+	r.original_title, r.original_vrt, r.original_target, r.submitted_vrt, r.submitted_vrt_severity, r.vrt, r.vrt_severity,
+	(SELECT o.id FROM my_reports o WHERE r.duplicate_of <> '' AND o.platform = r.platform
+		AND o.report_key = r.duplicate_of AND o.id <> r.id)`
 
 func scanMyReport(sc interface{ Scan(...any) error }) (MyReport, error) {
 	var r MyReport
@@ -110,15 +125,36 @@ func scanMyReport(sc interface{ Scan(...any) error }) (MyReport, error) {
 	var cvss sql.NullFloat64
 	var submitted, seen, updated, edits string
 	var firstResp, triaged, firstBounty, closed, lastAct, lastProg, lastHunter, gone, snoozed sql.NullString
+	var orig platform.ReportOriginal
+	var origCVSS sql.NullFloat64
+	var origAt sql.NullString
+	var ownOrig sql.NullInt64
+	var vrt platform.ReportVRT
 	err := sc.Scan(&r.ID, &r.Platform, &r.Key, &programID, &r.ProgramHandle, &r.ProgramName, &r.ProgramPrivate, &r.Title, &r.URL,
 		&r.State, &r.RawState, &r.Severity, &r.SeverityLabel, &r.SubmittedSeverity, &r.SeverityChanged, &cvss, &submitted,
 		&firstResp, &triaged, &firstBounty, &closed, &lastAct, &lastProg, &lastHunter, &r.WaitingOn, &r.Comments, &r.Unread,
-		&r.DuplicateOf, &r.Source, &gone, &snoozed, &r.Muted, &edits, &seen, &updated)
+		&r.DuplicateOf, &r.Source, &gone, &snoozed, &r.Muted, &edits, &seen, &updated,
+		&orig.Severity, &orig.SeverityFrom, &origCVSS, &origAt, &orig.State,
+		&orig.Title, &orig.VRT, &orig.Target, &vrt.Submitted, &vrt.SubmittedSeverity, &vrt.Now, &vrt.NowSeverity, &ownOrig)
 	if err != nil {
 		return r, err
 	}
+	if origCVSS.Valid {
+		orig.CVSS = &origCVSS.Float64
+	}
+	orig.SubmittedAt = parseTSPtr(origAt)
+	if orig.SeverityFrom != "" || orig.Severity != "" || orig.CVSS != nil || orig.SubmittedAt != nil || orig.State != "" ||
+		orig.Title != "" || orig.VRT != "" || orig.Target != "" {
+		r.Original = &orig
+	}
+	if vrt != (platform.ReportVRT{}) {
+		r.VRT = &vrt
+	}
 	if programID.Valid {
 		r.ProgramID = &programID.Int64
+	}
+	if ownOrig.Valid {
+		r.OriginalID = &ownOrig.Int64
 	}
 	if cvss.Valid {
 		r.CVSS = &cvss.Float64
@@ -132,8 +168,83 @@ func scanMyReport(sc interface{ Scan(...any) error }) (MyReport, error) {
 }
 
 // MyReports returns the user's reports matching f, newest submitted
-// first, with their payments.
+// first, with their payments. A duplicate of one of the user's own
+// reports takes its original's details from that report.
 func (s *Store) MyReports(ctx context.Context, f ReportFilter) ([]MyReport, error) {
+	out, err := s.myReports(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	idx := map[int64]int{}
+	for i, r := range out {
+		idx[r.ID] = i
+	}
+	var missing []int64
+	for _, r := range out {
+		if id := r.OriginalID; id != nil {
+			if _, ok := idx[*id]; !ok && !slices.Contains(missing, *id) {
+				missing = append(missing, *id)
+			}
+		}
+	}
+	others := map[int64]MyReport{}
+	if len(missing) > 0 {
+		more, err := s.myReports(ctx, ReportFilter{IDs: missing})
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range more {
+			others[r.ID] = r
+		}
+	}
+	for i, r := range out {
+		if r.OriginalID == nil {
+			continue
+		}
+		o, ok := others[*r.OriginalID]
+		if j, here := idx[*r.OriginalID]; here {
+			o, ok = out[j], true
+		}
+		if ok {
+			out[i].Original, out[i].OriginalURL = ownOriginal(o), o.URL
+		}
+	}
+	return out, nil
+}
+
+// ownOriginal is what a duplicate of the user's own report o shows of
+// its original: o's severity, submission, state and earnings now.
+func ownOriginal(o MyReport) *platform.ReportOriginal {
+	at := o.SubmittedAt
+	out := &platform.ReportOriginal{Severity: o.Severity, SeverityFrom: platform.OriginalFromOwn, CVSS: o.CVSS,
+		SubmittedAt: &at, State: o.State}
+	// Its earnings, when they're in one currency (or all in US dollars).
+	var sum, usd float64
+	cur, oneCur, allUSD := "", true, true
+	for _, p := range o.Payments {
+		if cur != "" && p.Currency != cur {
+			oneCur = false
+		}
+		cur, sum = p.Currency, sum+p.Amount
+		if p.USD == nil {
+			allUSD = false
+		} else {
+			usd += *p.USD
+		}
+	}
+	switch {
+	case len(o.Payments) == 0:
+		zero := 0.0
+		out.Bounty = &zero
+	case oneCur:
+		out.Bounty, out.BountyCurrency = &sum, cur
+	case allUSD:
+		out.Bounty, out.BountyCurrency = &usd, "USD"
+	}
+	return out
+}
+
+func (s *Store) myReports(ctx context.Context, f ReportFilter) ([]MyReport, error) {
 	var where []string
 	var args []any
 	if f.Platform != "" {

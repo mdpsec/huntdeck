@@ -55,7 +55,16 @@
     <tr><th>Comments</th><td>{{.Comments}}{{if .Unread}} <span class="chip creds">unread</span>{{end}}</td></tr>
     {{with .CVSS}}<tr><th>CVSS</th><td>{{printf "%.1f" (floatv .)}}</td></tr>{{end}}
     {{with .RawState}}<tr><th>On the platform</th><td>{{.}}</td></tr>{{end}}
-    {{with .DuplicateOf}}<tr><th>Duplicate of</th><td>{{.}}</td></tr>{{end}}
+    {{with .VRT}}{{if .Submitted}}<tr><th>VRT submitted</th><td>{{.Submitted}}{{with .SubmittedSeverity}} <span class="sev {{.}}">{{.}}</span>{{end}}</td></tr>{{end}}
+    <tr><th>VRT now</th><td>{{.Now}}{{with .NowSeverity}} <span class="sev {{.}}">{{.}}</span>{{end}}{{with $.Data.VRTChange}} <span class="muted">· {{.}}{{if ne . "kept"}} by triage{{end}}</span>{{end}}</td></tr>{{end}}
+    {{with .DuplicateOf}}<tr><th>Duplicate of</th><td>{{with $.Data.DuplicateOfURL}}<a href="{{.}}"{{if not $.Data.OriginalID}} target="_blank" rel="noopener noreferrer"{{end}}>{{$.Data.DuplicateOf}}</a>{{else}}{{.}}{{end}}{{if $.Data.OriginalID}} <span class="muted">· one of yours</span>{{end}}</td></tr>{{end}}
+    {{with .Original}}{{with .Title}}<tr><th>Original's title</th><td>{{.}}</td></tr>{{end}}
+    {{with .VRT}}<tr><th>Original's VRT</th><td>{{.}}</td></tr>{{end}}
+    {{with .Target}}<tr><th>Original's target</th><td>{{.}}</td></tr>{{end}}
+    <tr><th>Original's severity</th><td>{{with $.Data.OriginalSeverity}}{{if eq . "na"}}N/A{{else}}<span class="sev {{.}}">{{.}}</span>{{end}}{{else}}<span class="zero" title="Not shown">—</span>{{end}}{{with .CVSS}} · CVSS {{printf "%.1f" (floatv .)}}{{end}}{{if eq .SeverityFrom "bug_type"}} <span class="muted" title="Bugcrowd doesn't show it: the default priority of the original's bug type (VRT)">from its bug type</span>{{else if eq .SeverityFrom "triage"}} <span class="muted" title="Its bug type's priority varies: the priority triage set on your report as it marked it a duplicate">set by triage</span>{{else if eq .SeverityFrom "screenshot"}} <span class="muted">from a screenshot</span>{{end}}</td></tr>
+    {{with $.Data.OriginalState}}<tr><th>Original's state</th><td>{{.}}</td></tr>{{end}}
+    {{with .Bounty}}<tr><th>Original earned</th><td>{{if gt (floatv .) 0.0}}{{money (floatv .) $.Data.Original.BountyCurrency}}{{else}}<span class="zero">nothing</span>{{end}}</td></tr>{{end}}
+    {{with .SubmittedAt}}<tr><th>Original submitted</th><td><span title="{{datetime .}}">{{date .}}</span>{{if ge $.Data.DaysBehind 0}} <span class="muted">· {{$.Data.DaysBehind}} day{{if ne $.Data.DaysBehind 1}}s{{end}} before yours</span>{{end}}</td></tr>{{end}}{{end}}
     <tr><th>First seen</th><td><span title="{{datetime .FirstSeenAt}}">{{date .FirstSeenAt}}</span></td></tr>
   </table>
   {{if and .Edits (ne .Source "manual")}}<div class="panel-body small muted">You set {{range $k, $v := .Edits}}{{$k}} {{end}}by hand; syncs keep your values.
