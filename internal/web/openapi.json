@@ -3205,7 +3205,7 @@
         ],
         "operationId": "poll",
         "summary": "Start a poll",
-        "description": "Polls a platform now, in the background; Status shows how it went. A quick poll reads the program listing and changed programs; a full one reads every program.",
+        "description": "Polls a platform now, in the background; Status shows how it went. A quick poll reads the program listing and changed programs; a full one reads every program; reports reads only your own reports (the list, and again the details of those that changed), as the Reports page's Update all does.",
         "parameters": [
           {
             "name": "platform",
@@ -3231,7 +3231,8 @@
               "type": "string",
               "enum": [
                 "quick",
-                "full"
+                "full",
+                "reports"
               ],
               "default": "quick"
             },

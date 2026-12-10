@@ -252,6 +252,7 @@ func NewHandler(d Deps) (http.Handler, error) {
 	mux.HandleFunc("GET /reports.csv", s.myReportsCSV)
 	mux.HandleFunc("GET /reports/new", s.newReportForm)
 	mux.HandleFunc("POST /reports/new", s.saveNewReport)
+	mux.HandleFunc("POST /reports/update", s.updateReports)
 	mux.HandleFunc("GET /reports/{id}", s.myReport)
 	mux.HandleFunc("GET /reports/{id}/edit", s.editReportForm)
 	mux.HandleFunc("POST /reports/{id}/edit", s.saveReportEdit)
@@ -583,36 +584,40 @@ func (s *server) serverError(w http.ResponseWriter, r *http.Request, err error) 
 
 // Flash messages are looked up by fixed keys so a URL can't inject text.
 var flashMessages = map[string]string{
-	"program-saved":      "Saved.",
-	"program-removed":    "Program removed. Its history stays: choose Status › Removed to see it.",
-	"poll-started":       "Poll started. Refresh in a minute to see the results.",
-	"settings-saved":     "Saved. The new schedule applies now; no restart needed.",
-	"settings-reset":     "Back to the defaults from your environment.",
-	"websync-saved":      "Browser sync saved. The new schedule applies now.",
-	"websync-reset":      "Browser sync back to the default: on, once a day.",
-	"seed-exported":      "Demo seed exported to the data directory.",
-	"seed-daily-on":      "A demo seed will be exported every 12 hours.",
-	"seed-daily-off":     "Regular demo seed export turned off.",
-	"huntscore-saved":    "HuntScore weighting saved and every program rescored.",
-	"reports-saved":      "Saved: Reports use it from now on.",
-	"timezone-saved":     "Time zone saved. Dates and times now show in it.",
-	"channel-saved":      "Channel saved.",
-	"channel-deleted":    "Channel deleted.",
-	"test-sent":          "Test message sent. Check the channel.",
-	"address-saved":      "Address saved. Messages link here from now on.",
-	"invite-accepted":    "Invitation accepted. HuntDeck is refreshing that program now: its scope and stats show in a minute or two.",
-	"accounts-saved":     "Saved, encrypted. HuntDeck restarts to use it, and a platform with new credentials is polled straight after, so its sign-in shows.",
-	"accounts-reset":     "Back to the values in your environment (.env). HuntDeck restarts to use them.",
-	"huntmail-set-up":    "HuntMail is set up, and its address and API key are saved here, encrypted. HuntDeck restarts to use them.",
-	"accounts-unchanged": "Nothing changed, so nothing was saved.",
-	"report-saved":       "Report saved.",
-	"report-reset":       "The platform's values come back with the next sync.",
-	"report-deleted":     "Report deleted.",
-	"invite-accepting":   "Accepting: the platform is slow to answer (it may be signing in). Refresh in a minute; the program refreshes once it's accepted.",
+	"program-saved":         "Saved.",
+	"program-removed":       "Program removed. Its history stays: choose Status › Removed to see it.",
+	"poll-started":          "Poll started. Refresh in a minute to see the results.",
+	"settings-saved":        "Saved. The new schedule applies now; no restart needed.",
+	"settings-reset":        "Back to the defaults from your environment.",
+	"websync-saved":         "Browser sync saved. The new schedule applies now.",
+	"websync-reset":         "Browser sync back to the default: on, once a day.",
+	"seed-exported":         "Demo seed exported to the data directory.",
+	"seed-daily-on":         "A demo seed will be exported every 12 hours.",
+	"seed-daily-off":        "Regular demo seed export turned off.",
+	"huntscore-saved":       "HuntScore weighting saved and every program rescored.",
+	"reports-saved":         "Saved: Reports use it from now on.",
+	"timezone-saved":        "Time zone saved. Dates and times now show in it.",
+	"channel-saved":         "Channel saved.",
+	"channel-deleted":       "Channel deleted.",
+	"test-sent":             "Test message sent. Check the channel.",
+	"address-saved":         "Address saved. Messages link here from now on.",
+	"invite-accepted":       "Invitation accepted. HuntDeck is refreshing that program now: its scope and stats show in a minute or two.",
+	"accounts-saved":        "Saved, encrypted. HuntDeck restarts to use it, and a platform with new credentials is polled straight after, so its sign-in shows.",
+	"accounts-reset":        "Back to the values in your environment (.env). HuntDeck restarts to use them.",
+	"huntmail-set-up":       "HuntMail is set up, and its address and API key are saved here, encrypted. HuntDeck restarts to use them.",
+	"accounts-unchanged":    "Nothing changed, so nothing was saved.",
+	"report-saved":          "Report saved.",
+	"report-reset":          "The platform's values come back with the next sync.",
+	"report-deleted":        "Report deleted.",
+	"reports-updating":      "Checking these reports for updates: each platform's list is read now, and the reports that changed are read again. New activity shows here in a minute or two.",
+	"reports-updating-some": "Checking these reports for updates, except on a platform being polled right now: that poll checks them if it's due to (an hour after the last check). New activity shows here in a minute or two.",
+	"invite-accepting":      "Accepting: the platform is slow to answer (it may be signing in). Refresh in a minute; the program refreshes once it's accepted.",
 }
 
 var flashErrors = map[string]string{ //nolint:gosec // flash message keys, not credentials
 	"poll-running":    "A poll of that platform is already running.",
+	"reports-busy":    "Those platforms are being polled right now: Update all again once the poll ends (Settings shows it).",
+	"reports-none":    "None of these reports is read from a platform: there's nothing to update.",
 	"seed-failed":     "The demo seed couldn't be exported or saved; the log says why.",
 	"poll-unknown":    "That platform isn't configured.",
 	"poll-disabled":   "Polling isn't available in this process.",
