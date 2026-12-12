@@ -5,7 +5,7 @@ the API under `/api/v1` and `/api/v2`, the configuration variables and the
 database (upgraded in place on start) stay compatible within a major
 version.
 
-## Unreleased
+## v1.7.0 (2026-12-11)
 
 - Analytics: a **Per report** tile, what the range's reports earned per
   report submitted, with the same per report that isn't a duplicate below
