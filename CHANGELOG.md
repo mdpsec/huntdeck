@@ -5,6 +5,14 @@ the API under `/api/v1` and `/api/v2`, the configuration variables and the
 database (upgraded in place on start) stay compatible within a major
 version.
 
+## Unreleased
+
+- Analytics: a **Per report** tile, what the range's reports earned per
+  report submitted, with the same per report that isn't a duplicate below
+  (the analytics API's `earned_per_report` and `earned_per_non_duplicate`).
+- Security: built with Go 1.27.5 and `golang.org/x/net` v0.64.0, which fix
+  advisories in `net/http`, HTTP/2, `mime/multipart` and `encoding/json`.
+
 ## v1.6.0 (2026-12-10)
 
 - Reports: **Update all** checks the platforms of the reports in view for
