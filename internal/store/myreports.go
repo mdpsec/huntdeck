@@ -28,8 +28,8 @@ const (
 var EditableReportFields = []string{"title", "program_name", "url", "state", "severity", "submitted_severity", "submitted_at"}
 
 // ReportChange is something a sync found different on a report: a new
-// report, a new state, a new severity, a bounty, or the program waiting on
-// the user. Notifications are made from them.
+// report, a new state, a new severity, a bounty, the program waiting on
+// the user, or the program commenting. Notifications are made from them.
 type ReportChange struct {
 	ReportID    int64
 	Platform    string
@@ -37,19 +37,21 @@ type ReportChange struct {
 	ProgramName string
 	Title       string
 	URL         string
-	Kind        string // new, state, severity, bounty, waiting
-	From, To    string
+	Kind        string // new, state, severity, bounty, waiting, comment, bot_comment
+	From, To    string // a comment's: when the last new one was made, and how many there are
 	Amount      float64
 	Currency    string
 }
 
 // Report change kinds.
 const (
-	ReportChangeNew      = "new"
-	ReportChangeState    = "state"
-	ReportChangeSeverity = "severity"
-	ReportChangeBounty   = "bounty"
-	ReportChangeWaiting  = "waiting"
+	ReportChangeNew        = "new"
+	ReportChangeState      = "state"
+	ReportChangeSeverity   = "severity"
+	ReportChangeBounty     = "bounty"
+	ReportChangeWaiting    = "waiting"
+	ReportChangeComment    = "comment"
+	ReportChangeBotComment = "bot_comment" // an automated comment
 )
 
 // ReportMarkers returns the change markers of the platform's synced
@@ -215,7 +217,14 @@ func (t *Tx) saveReport(ctx context.Context, platformName string, r platform.Rep
 			return nil, err
 		}
 	}
+	var comments newComments
 	if r.Detailed {
+		// The first read of a report's details is its past, not news.
+		if old != nil && old.detailed {
+			if comments, err = t.newProgramComments(ctx, id, r.Events); err != nil {
+				return nil, err
+			}
+		}
 		if _, err := t.tx.ExecContext(ctx, `DELETE FROM my_report_events WHERE report_id = ?`, id); err != nil {
 			return nil, err
 		}
@@ -232,7 +241,35 @@ func (t *Tx) saveReport(ctx context.Context, platformName string, r platform.Rep
 			return nil, err
 		}
 	}
-	return reportChanges(id, platformName, programID, r, old, newPayments), nil
+	return reportChanges(id, platformName, programID, r, old, newPayments, comments), nil
+}
+
+// newComments is when a report's new comments on the program's side were
+// made, oldest first.
+type newComments struct{ people, bots []string }
+
+// newProgramComments returns the program's comments among events later than
+// the last one stored: an older one that shows up now (a longer page of the platform's feed) isn't news.
+func (t *Tx) newProgramComments(ctx context.Context, reportID int64, events []platform.ReportEvent) (newComments, error) {
+	var out newComments
+	var last string
+	if err := t.tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(at), '') FROM my_report_events WHERE report_id = ? AND kind = ?`,
+		reportID, platform.EventCommentProgram).Scan(&last); err != nil {
+		return out, err
+	}
+	for _, e := range events {
+		at := ts(e.At)
+		switch {
+		case e.Kind != platform.EventCommentProgram || at <= last:
+		case e.From == platform.CommentAutomated:
+			out.bots = append(out.bots, at)
+		default:
+			out.people = append(out.people, at)
+		}
+	}
+	slices.Sort(out.people)
+	slices.Sort(out.bots)
+	return out, nil
 }
 
 // paymentsAt is when a new report's payments were read: now if they were.
@@ -255,7 +292,7 @@ func markerIf(r platform.Report) string {
 // reportChanges compares a fetched report with what was stored. A report
 // seen for the first time is "new" alone: its whole past isn't news.
 func reportChanges(id int64, platformName string, programID *int64, r platform.Report, old *storedReport,
-	newPayments []platform.ReportPayment) []ReportChange {
+	newPayments []platform.ReportPayment, comments newComments) []ReportChange {
 	base := ReportChange{ReportID: id, Platform: platformName, ProgramID: programID, ProgramName: r.ProgramName, Title: r.Title, URL: r.URL}
 	if old == nil {
 		c := base
@@ -290,6 +327,15 @@ func reportChanges(id int64, platformName string, programID *int64, r platform.R
 		c.Kind = ReportChangeWaiting
 		out = append(out, c)
 	}
+	comment := func(kind string, at []string) {
+		if n := len(at); n > 0 {
+			c := base
+			c.Kind, c.From, c.To = kind, at[n-1], strconv.Itoa(n)
+			out = append(out, c)
+		}
+	}
+	comment(ReportChangeComment, comments.people)
+	comment(ReportChangeBotComment, comments.bots)
 	return out
 }
 

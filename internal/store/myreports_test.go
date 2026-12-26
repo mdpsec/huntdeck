@@ -285,3 +285,91 @@ func TestReportNotices(t *testing.T) {
 		t.Errorf("queued notices still waiting: %+v", ns)
 	}
 }
+
+// The program's new comments on a report are one notice, with how many and
+// when the last was made; not the user's own, those read before, ones that
+// predate them, those of a first read, or a muted report's.
+func TestReportCommentNotices(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := newTestStore(t, nil)
+	theirs := func(day int) platform.ReportEvent {
+		return platform.ReportEvent{At: reportAt(day), Kind: platform.EventCommentProgram}
+	}
+	bot := func(day int) platform.ReportEvent {
+		return platform.ReportEvent{At: reportAt(day), Kind: platform.EventCommentProgram, From: platform.CommentAutomated}
+	}
+	mine := func(day int) platform.ReportEvent {
+		return platform.ReportEvent{At: reportAt(day), Kind: platform.EventCommentYou}
+	}
+	r := platform.Report{Key: "r1", ProgramName: "Acme", Title: "XSS", State: platform.ReportNew, SubmittedAt: reportAt(1)}
+	if err := st.SetReportsSynced(ctx, "hackerone"); err != nil {
+		t.Fatal(err)
+	}
+	save := func(detailed bool, events ...platform.ReportEvent) string {
+		t.Helper()
+		r.Detailed, r.Events = detailed, events
+		ch, err := st.SaveReports(ctx, "hackerone", []platform.Report{r})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return changeKinds(ch)
+	}
+	for _, step := range []struct {
+		name     string
+		detailed bool
+		events   []platform.ReportEvent
+		want     string
+	}{
+		{"listed", false, nil, "new"},
+		{"first details", true, []platform.ReportEvent{theirs(3)}, ""},
+		{"nothing new", true, []platform.ReportEvent{theirs(3)}, ""},
+		{"my own", true, []platform.ReportEvent{theirs(3), mine(4)}, ""},
+		{"listing only", false, nil, ""},
+		{"an older one shows up", true, []platform.ReportEvent{theirs(2), theirs(3), mine(4)}, ""},
+		{"two new", true, []platform.ReportEvent{theirs(3), mine(4), theirs(5), theirs(6)}, "comment"},
+		{"read again", true, []platform.ReportEvent{theirs(3), mine(4), theirs(5), theirs(6)}, ""},
+		{"a bot's and a person's", true, []platform.ReportEvent{theirs(3), theirs(6), bot(7), theirs(8)}, "comment,bot_comment"},
+	} {
+		if got := save(step.detailed, step.events...); got != step.want {
+			t.Errorf("%s: changes %q, want %q", step.name, got, step.want)
+		}
+	}
+	ns, err := st.ReportNotices(ctx)
+	if err != nil || len(ns) != 4 {
+		t.Fatalf("notices: %+v %v", ns, err)
+	}
+	if n := ns[1]; n.Kind != ReportChangeComment || n.Comments != 2 || n.CommentAt == nil || !n.CommentAt.Equal(reportAt(6)) || n.From != "" || n.To != "" {
+		t.Errorf("comment notice: %+v", n)
+	}
+	if n := ns[3]; n.Kind != ReportChangeBotComment || n.Comments != 1 || !n.CommentAt.Equal(reportAt(7)) {
+		t.Errorf("bot comment notice: %+v", n)
+	}
+	if err := st.MuteReport(ctx, ns[0].Report.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	save(true, theirs(3), theirs(6), theirs(9))
+	if ns, _ := st.ReportNotices(ctx); len(ns) != 4 {
+		t.Errorf("a muted report's comment made a notice: %+v", ns)
+	}
+}
+
+// A report's first program comment is news too, once its details have been
+// read without any.
+func TestFirstReportComment(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := newTestStore(t, nil)
+	r := platform.Report{Key: "r1", ProgramName: "Acme", Title: "XSS", State: platform.ReportNew, SubmittedAt: reportAt(1), Detailed: true}
+	if _, err := st.SaveReports(ctx, "hackerone", []platform.Report{r}); err != nil {
+		t.Fatal(err)
+	}
+	r.Events = []platform.ReportEvent{{At: reportAt(2), Kind: platform.EventCommentProgram}}
+	ch, err := st.SaveReports(ctx, "hackerone", []platform.Report{r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := changeKinds(ch); got != "comment" {
+		t.Errorf("changes %q, want comment", got)
+	}
+}

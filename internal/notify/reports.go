@@ -29,6 +29,8 @@ type Report struct {
 	Private       bool     `json:"private"`
 	Amount        *float64 `json:"amount,omitempty"` // a bounty's
 	Currency      string   `json:"currency,omitempty"`
+	NewComments   int      `json:"new_comments,omitempty"` // how many a comment event is about
+	Automated     bool     `json:"automated,omitempty"`    // they're a bot's
 	HuntDeckURL   string   `json:"huntdeck_url,omitempty"` // set when sent, if the address is known
 }
 
@@ -70,6 +72,13 @@ func FromReportNotices(ns []store.ReportNotice) []Event {
 		case store.ReportChangeWaiting:
 			e.Kind = EventReportWaiting
 			e.Detail = "The program is waiting on your reply"
+		case store.ReportChangeComment, store.ReportChangeBotComment:
+			e.Kind = EventReportComment
+			if n.CommentAt != nil {
+				e.At = *n.CommentAt
+			}
+			e.Report.NewComments, e.Report.Automated = n.Comments, n.Kind == store.ReportChangeBotComment
+			e.Detail = commentDetail(e.Report)
 		case store.ReportChangeNew:
 			e.Kind = EventReportNew
 			e.Detail = "Submitted " + r.SubmittedAt.UTC().Format("2 Jan 2006") + " · " + reports.Label(n.To)
@@ -79,6 +88,19 @@ func FromReportNotices(ns []store.ReportNotice) []Event {
 		out = append(out, e)
 	}
 	return out
+}
+
+// commentDetail says who commented, never what they said: HuntDeck doesn't
+// keep it.
+func commentDetail(r *Report) string {
+	s := "The program commented"
+	if r.Automated {
+		s = "A bot commented"
+	}
+	if r.NewComments > 1 {
+		s += " " + strconv.Itoa(r.NewComments) + " times"
+	}
+	return s
 }
 
 func severityLabel(s string) string {

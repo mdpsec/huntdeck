@@ -99,7 +99,10 @@ type activityJSON struct {
 	Relationships struct {
 		Actor struct {
 			Data struct {
-				ID string `json:"id"`
+				ID         string `json:"id"`
+				Attributes struct {
+					Username string `json:"username"` // to tell the user's own steps, never kept
+				} `json:"attributes"`
 			} `json:"data"`
 		} `json:"actor"`
 		OldSeverity struct {
@@ -163,7 +166,7 @@ func (c *Client) FetchReports(ctx context.Context, known map[string]string, maxD
 				// keep saving what the listing says.
 				detailErr = fmt.Errorf("hackerone: report %s: %w", r.Key, err)
 			} else {
-				addReportDetail(&r, d.Data)
+				addReportDetail(&r, d.Data, c.account)
 				if r.State == platform.ReportDuplicate && c.loggedIn() {
 					if origErr == nil {
 						if err := c.addOriginal(ctx, &r); err != nil {
@@ -286,8 +289,10 @@ var hackerOneEvents = map[string]string{
 }
 
 // addReportDetail adds what a report's activities say: its timeline, the
-// severity it was submitted with, comments and who spoke last.
-func addReportDetail(r *platform.Report, d reportJSON) {
+// severity it was submitted with, comments and who spoke last. The
+// hunter's side is the reporter and account, the user's own username (in
+// lower case): on a report shared with them they aren't the reporter.
+func addReportDetail(r *platform.Report, d reportJSON, account string) {
 	reporter := d.Relationships.Reporter.Data.ID
 	acts := slices.Clone(d.Relationships.Activities.Data)
 	slices.SortStableFunc(acts, func(a, b activityJSON) int {
@@ -303,7 +308,8 @@ func addReportDetail(r *platform.Report, d reportJSON) {
 		if at == nil || (a.Attributes.Internal != nil && *a.Attributes.Internal) {
 			continue
 		}
-		mine := reporter != "" && a.Relationships.Actor.Data.ID == reporter
+		actor := a.Relationships.Actor.Data
+		mine := reporter != "" && actor.ID == reporter || account != "" && strings.EqualFold(actor.Attributes.Username, account)
 		if a.Type == "activity-bug-duplicate" {
 			if id := strings.Trim(string(a.Attributes.OriginalReportID), `"`); id != "" && id != "null" {
 				r.DuplicateOf = id
@@ -312,13 +318,16 @@ func addReportDetail(r *platform.Report, d reportJSON) {
 		switch a.Type {
 		case "activity-comment":
 			r.Comments++
-			kind := platform.EventCommentProgram
+			kind, from := platform.EventCommentProgram, ""
+			if !mine && isBot(actor.Attributes.Username) {
+				from = platform.CommentAutomated
+			}
 			if mine {
 				kind, lastComment = platform.EventCommentYou, "you"
 			} else {
 				lastComment = "program"
 			}
-			r.Events = append(r.Events, platform.ReportEvent{At: *at, Kind: kind})
+			r.Events = append(r.Events, platform.ReportEvent{At: *at, Kind: kind, From: from})
 		case "activity-report-severity-updated":
 			oldR, newR := ratingOf(a.Relationships.OldSeverity.Data), ratingOf(a.Relationships.NewSeverity.Data)
 			if firstSeverity {
@@ -351,6 +360,14 @@ func addReportDetail(r *platform.Report, d reportJSON) {
 	if r.WaitingOn == "" && lastComment == "you" && isOpen(r.State) {
 		r.WaitingOn = "program"
 	}
+}
+
+// isBot reports whether a username is a bot's: HackerOne's own, which
+// posts its preliminary reviews, or a program's, named so by custom (the
+// API marks neither).
+func isBot(username string) bool {
+	u := strings.ToLower(username)
+	return u == "hackerone-agent" || strings.HasSuffix(u, "-bot") || strings.HasSuffix(u, "_bot")
 }
 
 // isOpen reports whether nobody has closed the report yet.

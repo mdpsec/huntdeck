@@ -11,9 +11,15 @@ programs count, and when it's sent.
   other bounty table changes, rules edits and program announcements
   (Bugcrowd) can be turned on. On your own reports, a bounty awarded, a
   new state and a program waiting on your reply are on for new channels;
-  a severity change and a new report found can be turned on (a report you
-  muted never notifies, and the first time HuntDeck reads a platform's
-  reports is their past, not news). Programs that
+  a new comment from the program or triage, a severity change and a new
+  report found can be turned on (a report you muted never notifies, and the
+  first time HuntDeck reads a platform's reports is their past, not news).
+  New comments come from HackerOne, Bugcrowd and Intigriti and say when the
+  comment was made, never what it says; your own comments never notify.
+  "Skip automated comments" leaves out the ones a bot made on HackerOne: its
+  own (`hackerone-agent`, which posts the preliminary reviews) and a
+  program's whose username ends in `-bot` or `_bot`. Bugcrowd doesn't say
+  which comments are automated, so they all count there. Programs that
   pause and reopen again and again (3+ times a week: Intigriti pauses at its
   report limit) aren't notified for each flip: a pause is sent once it has
   lasted a day, and the reopening after it.
@@ -59,11 +65,14 @@ Setting up a channel:
   `scope_added`, `scope_removed`, `scope_out`, `scope_changed`, `reopened`,
   `paused`, `removed`, `bounty_raised`, `rewards_changed`, `policy_changed`,
   `announcement`, `platform_problem`, `platform_recovered`, `report_state`,
-  `report_bounty`, `report_waiting`, `report_severity`, `report_new` and `test`, with `old`, `new`,
+  `report_bounty`, `report_waiting`, `report_comment`, `report_severity`, `report_new` and `test`, with `old`, `new`,
   `detail` and `change_id` where they apply. The `report_*` kinds carry
   `report` instead of `program`: `id`, `title`, `url` (on the platform),
   `state`, `severity`, `program_name`, `program_handle`, `private`, a
-  bounty's `amount` and `currency`, and `huntdeck_url`. New fields may be added;
+  bounty's `amount` and `currency`, how many `new_comments` a
+  `report_comment` is about (its `at` is when the last was made) and
+  whether they're `automated`, and
+  `huntdeck_url`. New fields may be added;
   existing ones keep their meaning. With a signing secret, each request
   carries `X-HuntDeck-Signature: sha256=<hex HMAC-SHA256 of the body>`.
 

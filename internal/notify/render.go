@@ -67,7 +67,7 @@ var emoji = map[string]string{
 	EventInvite: "🔒", EventLaunch: "🚀", EventScopeAdded: "🎯", EventScopeRemoved: "➖", EventScopeOut: "🚫",
 	EventScopeChanged: "✏️", EventReopened: "▶️", EventPaused: "⏸️", EventRemoved: "🗑️", EventBountyRaised: "💰",
 	EventRewardsChanged: "💱", EventPolicyChanged: "📝", EventAnnouncement: "📣", EventPlatformProblem: "⚠️", EventPlatformRecovered: "✅", EventTest: "🔔",
-	EventReportBounty: "💵", EventReportState: "📄", EventReportWaiting: "💬", EventReportSeverity: "🎚️", EventReportNew: "📨",
+	EventReportBounty: "💵", EventReportState: "📄", EventReportWaiting: "💬", EventReportComment: "🗨️", EventReportSeverity: "🎚️", EventReportNew: "📨",
 }
 
 // parts renders a message's events as one or more messages under limit.
@@ -167,7 +167,11 @@ func (r renderer) event(e Event) string {
 	if e.Report != nil {
 		lines = append(lines, r.reportLine(e.Report))
 		if e.Detail != "" {
-			lines = append(lines, st.esc(e.Detail))
+			d := e.Detail
+			if e.Kind == EventReportComment { // polls can be hours apart: when it was made
+				d += " · " + e.At.In(r.loc).Format("2 Jan 15:04")
+			}
+			lines = append(lines, st.esc(d))
 		}
 		return strings.Join(lines, "\n")
 	}
@@ -303,6 +307,15 @@ func title(e Event) string {
 		return "Report " + strings.ToLower(reports.Label(e.New))
 	case EventReportWaiting:
 		return "Waiting on you"
+	case EventReportComment:
+		what := "comment"
+		if e.Report != nil && e.Report.Automated {
+			what = "automated comment"
+		}
+		if e.Report != nil && e.Report.NewComments > 1 {
+			return strconv.Itoa(e.Report.NewComments) + " new " + what + "s"
+		}
+		return "New " + what
 	case EventReportSeverity:
 		return "Severity changed"
 	case EventReportNew:

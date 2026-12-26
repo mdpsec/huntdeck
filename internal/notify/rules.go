@@ -29,6 +29,8 @@ type Rules struct {
 	// MajorScopeOnly keeps only wildcards and new root domains in "scope
 	// added" events.
 	MajorScopeOnly bool `json:"major_scope_only,omitempty"`
+	// SkipAutomated leaves bots' comments out of "new comment" events.
+	SkipAutomated bool `json:"skip_automated_comments,omitempty"`
 }
 
 // DefaultRules are a new channel's rules.
@@ -68,8 +70,11 @@ func (r Rules) Match(e Event) (Event, bool) {
 	if len(r.Platforms) > 0 && !slices.Contains(r.Platforms, e.Platform) {
 		return e, false
 	}
+	if r.SkipAutomated && e.Report != nil && e.Report.Automated {
+		return e, false
+	}
 	p := e.Program
-	if p == nil { // platform events
+	if p == nil { // platform events, the user's reports
 		return e, true
 	}
 	switch {

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"time"
 )
 
@@ -12,7 +13,9 @@ type ReportNotice struct {
 	ID         int64
 	Kind       string // ReportChange kinds
 	From, To   string
-	Amount     *float64 // a bounty's
+	Comments   int        // a comment notice's: how many are new
+	CommentAt  *time.Time // and when the last was made
+	Amount     *float64   // a bounty's
 	Currency   string
 	OccurredAt time.Time
 	Report     MyReport
@@ -43,6 +46,12 @@ func (s *Store) ReportNotices(ctx context.Context) ([]ReportNotice, error) {
 			n.Amount = &amount.Float64
 		}
 		n.OccurredAt = parseTS(at)
+		if n.Kind == ReportChangeComment || n.Kind == ReportChangeBotComment {
+			last := parseTS(n.From)
+			n.CommentAt = &last
+			n.Comments, _ = strconv.Atoi(n.To) // written by reportChanges
+			n.From, n.To = "", ""
+		}
 		out = append(out, n)
 		ids = append(ids, n.Report.ID)
 	}

@@ -5,8 +5,17 @@ the API under `/api/v1` and `/api/v2`, the configuration variables and the
 database (upgraded in place on start) stay compatible within a major
 version.
 
-## Unreleased
+## v1.8.0 (2026-12-26)
 
+- Notifications: **New comment**, under Your reports, tells you when the
+  program or triage comments on one of your HackerOne, Bugcrowd or
+  Intigriti reports, with when it was made and never its text. Several on
+  one report in a poll are one entry, and your own never notify. **Skip
+  automated comments** leaves out those a bot made on HackerOne, such as
+  its preliminary reviews. Both are off until you turn them on; the
+  webhook's event is `report_comment`.
+- Notifications: a daily digest lists each of your reports' news. News of
+  the same kind on two reports of one platform came as the first one only.
 - Programs: **Valid reports** in the last 90 days counts Bugcrowd programs'
   accepted reports, resolved or not, as the program page's Accepted · 90 days
   does. It counted only the resolved ones, which missed most of a program's

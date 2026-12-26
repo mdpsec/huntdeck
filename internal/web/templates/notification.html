@@ -44,6 +44,7 @@
     <div class="panel-body evgroups">
       {{range .Groups}}<fieldset class="evg"><legend>{{.Title}}</legend><div class="events-grid">
         {{range .Kinds}}<label class="check"{{with .Hint}} title="{{.}}"{{end}}><input type="checkbox" name="event_{{.Key}}" value="1"{{if $.Data.HasEvent .Key}} checked{{end}}> <span>{{.Label}}{{with .Hint}}<span class="hint muted small">{{.}}</span>{{end}}</span></label>{{end}}
+        {{if .Reports}}<label class="check" title="New comment: leave out those a bot made, such as HackerOne's preliminary reviews"><input type="checkbox" name="skip_automated_comments" value="1"{{if $.Data.Rules.SkipAutomated}} checked{{end}}> <span>Skip automated comments<span class="hint muted small">New comment: leave out those a bot made, such as HackerOne's preliminary reviews</span></span></label>{{end}}
       </div></fieldset>{{end}}
     </div>
   </section>
