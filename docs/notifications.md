@@ -16,6 +16,8 @@ programs count, and when it's sent.
   first time HuntDeck reads a platform's reports is their past, not news).
   New comments come from HackerOne, Bugcrowd and Intigriti and say when the
   comment was made, never what it says; your own comments never notify.
+  A HackerOne report's state has HackerOne's own name: "New → Pending
+  program review", and Triaged once HackerOne says so.
   "Skip automated comments" leaves out the ones a bot made on HackerOne: its
   own (`hackerone-agent`, which posts the preliminary reviews) and a
   program's whose username ends in `-bot` or `_bot`. Bugcrowd doesn't say
@@ -68,7 +70,7 @@ Setting up a channel:
   `report_bounty`, `report_waiting`, `report_comment`, `report_severity`, `report_new` and `test`, with `old`, `new`,
   `detail` and `change_id` where they apply. The `report_*` kinds carry
   `report` instead of `program`: `id`, `title`, `url` (on the platform),
-  `state`, `severity`, `program_name`, `program_handle`, `private`, a
+  `state`, `platform_state` (the platform's name for it), `severity`, `program_name`, `program_handle`, `private`, a
   bounty's `amount` and `currency`, how many `new_comments` a
   `report_comment` is about (its `at` is when the last was made) and
   whether they're `automated`, and

@@ -38,9 +38,12 @@ type ReportChange struct {
 	Title       string
 	URL         string
 	Kind        string // new, state, severity, bounty, waiting, comment, bot_comment
-	From, To    string // a comment's: when the last new one was made, and how many there are
-	Amount      float64
-	Currency    string
+	// From and To are what it was and is now; a comment's, when the last
+	// new one was made and how many there are.
+	From, To       string
+	FromRaw, ToRaw string // a state's names on the platform
+	Amount         float64
+	Currency       string
 }
 
 // Report change kinds.
@@ -79,6 +82,7 @@ func (s *Store) ReportMarkers(ctx context.Context, platformName string) (map[str
 type storedReport struct {
 	id              int64
 	state, severity string
+	rawState        string
 	waitingOn       string
 	edits           map[string]bool
 	paymentsRead    bool
@@ -115,7 +119,7 @@ func (s *Store) SaveReports(ctx context.Context, platformName string, reports []
 			for _, c := range ch {
 				if _, err := tx.tx.ExecContext(ctx, `INSERT INTO my_report_changes (report_id, kind, from_value, to_value, amount,
 					currency, occurred_at) SELECT id, ?, ?, ?, ?, ?, ? FROM my_reports WHERE id = ? AND NOT muted`,
-					c.Kind, c.From, c.To, nullAmount(c), c.Currency, tx.now, c.ReportID); err != nil {
+					c.Kind, withRaw(c.From, c.FromRaw), withRaw(c.To, c.ToRaw), nullAmount(c), c.Currency, tx.now, c.ReportID); err != nil {
 					return err
 				}
 			}
@@ -123,6 +127,15 @@ func (s *Store) SaveReports(ctx context.Context, platformName string, reports []
 		return nil
 	})
 	return changes, err
+}
+
+// withRaw is a state as my_report_changes keeps it: the shared one, then
+// the platform's own name for it after a space (shared ones have none).
+func withRaw(state, raw string) string {
+	if raw == "" {
+		return state
+	}
+	return state + " " + raw
 }
 
 func nullAmount(c ReportChange) any {
@@ -296,13 +309,16 @@ func reportChanges(id int64, platformName string, programID *int64, r platform.R
 	base := ReportChange{ReportID: id, Platform: platformName, ProgramID: programID, ProgramName: r.ProgramName, Title: r.Title, URL: r.URL}
 	if old == nil {
 		c := base
-		c.Kind, c.To = ReportChangeNew, r.State
+		c.Kind, c.To, c.ToRaw = ReportChangeNew, r.State, r.RawState
 		return []ReportChange{c}
 	}
 	var out []ReportChange
-	if old.state != r.State && !old.edits["state"] {
+	// A HackerOne retest counts as resolved, and so does its end: that's
+	// when the platform says resolved, so it's news too.
+	retested := old.rawState == "retesting" && r.RawState == "resolved"
+	if (old.state != r.State || retested) && !old.edits["state"] {
 		c := base
-		c.Kind, c.From, c.To = ReportChangeState, old.state, r.State
+		c.Kind, c.From, c.To, c.FromRaw, c.ToRaw = ReportChangeState, old.state, r.State, old.rawState, r.RawState
 		out = append(out, c)
 	}
 	// A severity first seen with the details is the report's past too.
@@ -342,9 +358,9 @@ func reportChanges(id int64, platformName string, programID *int64, r platform.R
 func (t *Tx) storedReport(ctx context.Context, platformName, key string) (*storedReport, error) {
 	var o storedReport
 	var edits string
-	err := t.tx.QueryRowContext(ctx, `SELECT id, state, severity, waiting_on, edits, payments_at IS NOT NULL, detail_at IS NOT NULL
+	err := t.tx.QueryRowContext(ctx, `SELECT id, state, raw_state, severity, waiting_on, edits, payments_at IS NOT NULL, detail_at IS NOT NULL
 		FROM my_reports WHERE platform = ? AND report_key = ?`, platformName, key).
-		Scan(&o.id, &o.state, &o.severity, &o.waitingOn, &edits, &o.paymentsRead, &o.detailed)
+		Scan(&o.id, &o.state, &o.rawState, &o.severity, &o.waitingOn, &edits, &o.paymentsRead, &o.detailed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

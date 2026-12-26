@@ -546,3 +546,28 @@ func TestSkipAutomatedComments(t *testing.T) {
 		t.Errorf("a digest mixes a bot's comments with people's: %+v", got)
 	}
 }
+
+// A HackerOne report's state is announced by HackerOne's name for it, as it
+// was at the change even if the report has moved on; the event's own
+// fields keep the shared states.
+func TestReportStateNames(t *testing.T) {
+	notice := func(from, fromRaw, to, toRaw string) store.ReportNotice {
+		return store.ReportNotice{Kind: store.ReportChangeState, From: from, FromRaw: fromRaw, To: to, ToRaw: toRaw,
+			Report: store.MyReport{ID: 7, Platform: "hackerone", ProgramName: "Acme", Title: "XSS", State: platform.ReportResolved, RawState: "resolved"}}
+	}
+	for _, tt := range []struct {
+		n             store.ReportNotice
+		title, detail string
+	}{
+		{notice("new", "new", "triaged", "pending-program-review"), "Report pending program review", "New → Pending program review"},
+		{notice("triaged", "pending-program-review", "accepted", "triaged"), "Report triaged", "Pending program review → Triaged"},
+		{notice("accepted", "triaged", "resolved", "retesting"), "Report retesting", "Triaged → Retesting"},
+		{notice("resolved", "retesting", "resolved", "resolved"), "Report resolved", "Retesting → Resolved"},
+	} {
+		ev := FromReportNotices([]store.ReportNotice{tt.n})
+		if len(ev) != 1 || title(ev[0]) != tt.title || ev[0].Detail != tt.detail || ev[0].New != tt.n.To || ev[0].Report.State != tt.n.To ||
+			ev[0].Report.PlatformState != tt.n.ToRaw {
+			t.Errorf("event %+v, want %q, %q", ev, tt.title, tt.detail)
+		}
+	}
+}

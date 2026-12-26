@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -371,5 +372,38 @@ func TestFirstReportComment(t *testing.T) {
 	}
 	if got := changeKinds(ch); got != "comment" {
 		t.Errorf("changes %q, want comment", got)
+	}
+}
+
+// A state's notice keeps the platform's names beside the shared ones, and
+// the end of a HackerOne retest, resolved both before and after, is news.
+func TestReportStateNames(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := newTestStore(t, nil)
+	if err := st.SetReportsSynced(ctx, "hackerone"); err != nil {
+		t.Fatal(err)
+	}
+	r := platform.Report{Key: "r1", ProgramName: "Acme", Title: "XSS", SubmittedAt: reportAt(1)}
+	for _, s := range [][2]string{{platform.ReportNew, "new"}, {platform.ReportNew, "needs-more-info"}, {platform.ReportTriaged, "pending-program-review"},
+		{platform.ReportAccepted, "triaged"}, {platform.ReportResolved, "retesting"}, {platform.ReportResolved, "resolved"}, {platform.ReportResolved, "resolved"}} {
+		r.State, r.RawState = s[0], s[1]
+		if _, err := st.SaveReports(ctx, "hackerone", []platform.Report{r}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ns, err := st.ReportNotices(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, n := range ns {
+		got = append(got, n.Kind+" "+n.From+"/"+n.FromRaw+" "+n.To+"/"+n.ToRaw)
+	}
+	want := []string{"new / new/new", "state new/needs-more-info triaged/pending-program-review",
+		"state triaged/pending-program-review accepted/triaged", "state accepted/triaged resolved/retesting",
+		"state resolved/retesting resolved/resolved"}
+	if !slices.Equal(got, want) {
+		t.Errorf("notices:\n%q\nwant\n%q", got, want)
 	}
 }

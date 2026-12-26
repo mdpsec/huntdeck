@@ -304,7 +304,11 @@ func title(e Event) string {
 	case EventReportBounty:
 		return "Bounty awarded"
 	case EventReportState:
-		return "Report " + strings.ToLower(reports.Label(e.New))
+		raw := ""
+		if e.Report != nil {
+			raw = e.Report.PlatformState
+		}
+		return "Report " + strings.ToLower(reports.PlatformLabel(e.Platform, e.New, raw))
 	case EventReportWaiting:
 		return "Waiting on you"
 	case EventReportComment:

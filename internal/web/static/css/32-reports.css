@@ -2,9 +2,10 @@
    reportsanalytics.html): private pages of the user's own reports. */
 .rlist th.c-prog { width: 230px; }
 .rlist th.c-sev { width: 150px; }
-.rlist th.c-state { width: 124px; }
+.rlist th.c-state { width: 192px; } /* "Pending program review" on a line */
 .rlist th.c-bounty { width: 96px; }
-.rlist th:is(.c-submitted, .c-triaged, .c-closed) { width: 104px; }
+.rlist th:is(.c-submitted, .c-closed) { width: 104px; }
+.rlist th.c-triaged { width: 132px; }
 .rlist th.c-activity { width: 112px; }
 table.rlist :is(.c-triaged, .c-closed):not(.col-show) { display: none !important; } /* until chosen in Customize; cards too */
 .rlist td.c-bounty { line-height: 1.25; }
@@ -17,12 +18,15 @@ table.rlist :is(.c-triaged, .c-closed):not(.col-show) { display: none !important
 @media (max-width: 1600px) {
   .rlist th.c-prog { width: 190px; }
   .rlist th.c-sev { width: 128px; }
+  .rlist th.c-state { width: 148px; } /* a long state takes two lines */
 }
 @media (min-width: 2200px) { .rlist th.c-prog { width: 300px; } }
 
 /* A report's state: open neutral, valid good, duplicate or informative a
    warning, the rest rejected. */
 .rstate { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+:is(.rlist, .mine-list) .rstate { height: auto; min-height: 20px; padding-block: 2px; line-height: 1.25; white-space: normal; }
+.mine-list .rstate { text-align: left; }
 .rstate.open { background: var(--info-weak); color: var(--info); }
 .rstate.valid { background: var(--good-weak); color: var(--good); }
 .rstate.dup { background: var(--warn-weak); color: var(--warn); }
@@ -130,7 +134,7 @@ svg.agree { display: block; width: 100%; height: 12px; margin-bottom: 10px; bord
 .mine-list td { padding: 8px 16px; border-top: 1px solid var(--border); }
 .mine-list .ml-when { width: 34px; padding-right: 6px; color: var(--muted); }
 .mine-list .ml-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mine-list .ml-state { width: 104px; padding-left: 6px; text-align: right; }
+.mine-list .ml-state { width: 146px; padding-left: 6px; text-align: right; }
 
 /* Settings › Reports: a number of days. */
 .zone-field input.quiet-days { width: 120px; max-width: 100%; }

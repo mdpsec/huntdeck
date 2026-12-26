@@ -5,6 +5,21 @@ the API under `/api/v1` and `/api/v2`, the configuration variables and the
 database (upgraded in place on start) stay compatible within a major
 version.
 
+## v1.8.1 (2026-12-26)
+
+- Reports, notifications: a HackerOne report's state has HackerOne's own
+  name. Its Pending program review was shown and announced as Triaged, and
+  its Triaged as Accepted; Needs more info and Retesting have their names
+  too. Filters, Analytics and the API group states as before (the State
+  filter says which HackerOne ones Triaged and Accepted hold), and a
+  webhook's `report` adds `platform_state`.
+- Notifications: a HackerOne report in a retest is announced as Retesting,
+  then as Resolved once it is. It said Resolved when the retest began.
+- Reports: the Triaged date (a report's page, and a column to add to the
+  list; the CSV's is still `triaged`) is now called **Passed triage**,
+  which is what it says: when the platform's triage passed the report on,
+  on HackerOne before the program triages it.
+
 ## v1.8.0 (2026-12-26)
 
 - Notifications: **New comment**, under Your reports, tells you when the

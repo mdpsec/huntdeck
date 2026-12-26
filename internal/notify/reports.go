@@ -23,6 +23,7 @@ type Report struct {
 	Title         string   `json:"title"`
 	URL           string   `json:"url,omitempty"` // on the platform
 	State         string   `json:"state"`
+	PlatformState string   `json:"platform_state,omitempty"` // the platform's name for it
 	Severity      string   `json:"severity,omitempty"`
 	ProgramName   string   `json:"program_name"`
 	ProgramHandle string   `json:"program_handle,omitempty"`
@@ -48,12 +49,14 @@ func FromReportNotices(ns []store.ReportNotice) []Event {
 			name = r.ProgramHandle
 		}
 		e := Event{At: n.OccurredAt, Platform: r.Platform, Old: n.From, New: n.To,
-			Report: &Report{ID: r.ID, Title: r.Title, URL: r.URL, State: r.State, Severity: r.Severity, ProgramName: name,
+			Report: &Report{ID: r.ID, Title: r.Title, URL: r.URL, State: r.State, PlatformState: r.RawState, Severity: r.Severity, ProgramName: name,
 				ProgramHandle: r.ProgramHandle, Private: r.ProgramPrivate}}
 		switch n.Kind {
 		case store.ReportChangeState:
 			e.Kind = EventReportState
-			e.Detail = reports.Label(n.From) + " → " + reports.Label(n.To)
+			// As it was when it changed: it may have moved on since.
+			e.Report.State, e.Report.PlatformState = n.To, n.ToRaw
+			e.Detail = reports.PlatformLabel(r.Platform, n.From, n.FromRaw) + " → " + reports.PlatformLabel(r.Platform, n.To, n.ToRaw)
 		case store.ReportChangeSeverity:
 			e.Kind = EventReportSeverity
 			e.Detail = severityLabel(n.From) + " → " + severityLabel(n.To)
@@ -81,7 +84,7 @@ func FromReportNotices(ns []store.ReportNotice) []Event {
 			e.Detail = commentDetail(e.Report)
 		case store.ReportChangeNew:
 			e.Kind = EventReportNew
-			e.Detail = "Submitted " + r.SubmittedAt.UTC().Format("2 Jan 2006") + " · " + reports.Label(n.To)
+			e.Detail = "Submitted " + r.SubmittedAt.UTC().Format("2 Jan 2006") + " · " + reports.PlatformLabel(r.Platform, n.To, n.ToRaw)
 		default:
 			continue
 		}
