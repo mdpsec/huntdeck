@@ -58,10 +58,13 @@ const (
 )
 
 type ChangeFilter struct {
-	ID        int64 // just this change
-	Since     time.Time
-	Kinds     []string
-	NotKinds  []string // leave these kinds out
+	ID       int64 // just this change
+	Since    time.Time
+	Kinds    []string
+	NotKinds []string // leave these kinds out
+	// Fields, if any, keeps only changes whose field is one of these.
+	// For scope changes: in_scope or out_of_scope.
+	Fields    []string
 	Platform  string
 	ProgramID int64
 	Watch     []ProgramKey // keeps to these programs' changes, if any
@@ -107,6 +110,12 @@ func (s *Store) Changes(ctx context.Context, f ChangeFilter) ([]ChangeView, int,
 		conds = append(conds, "c.kind NOT IN ("+placeholders(len(f.NotKinds))+")")
 		for _, k := range f.NotKinds {
 			args = append(args, k)
+		}
+	}
+	if len(f.Fields) > 0 {
+		conds = append(conds, "c.field IN ("+placeholders(len(f.Fields))+")")
+		for _, fld := range f.Fields {
+			args = append(args, fld)
 		}
 	}
 	if f.Platform != "" {

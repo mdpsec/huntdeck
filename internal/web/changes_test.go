@@ -74,3 +74,40 @@ func TestChangesScopeAndBountyFilters(t *testing.T) {
 		t.Errorf("API changes bounty=vdp = %v %s", err, body)
 	}
 }
+
+// The changes API can separate new in-scope assets from additions to the
+// out-of-scope list: both are scope_added rows, told apart by field.
+func TestChangesAPIFieldFilter(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	c := e.client()
+	e.fake.SetScope("evil",
+		platform.ScopeEntry{PlatformID: "3", InScope: true, AssetType: scope.AssetURL, Identifier: "app.evil.example",
+			Instruction: `<img src=x onerror=alert(1)>`},
+		platform.ScopeEntry{PlatformID: "5", InScope: true, AssetType: scope.AssetCIDR, Identifier: "192.0.2.0/24"},
+		platform.ScopeEntry{PlatformID: "9", InScope: true, AssetType: scope.AssetURL, Identifier: "added.evil.example"},
+		platform.ScopeEntry{PlatformID: "10", InScope: false, AssetType: scope.AssetURL, Identifier: "excluded.evil.example"})
+	if _, err := e.syncer.Poll(context.Background(), e.fake, syncer.Options{Mode: syncer.ModeFull, Trigger: "manual"}); err != nil {
+		t.Fatal(err)
+	}
+	const added, excluded = "added.evil.example", "excluded.evil.example"
+	check := func(path, want, not string) {
+		t.Helper()
+		_, body := e.do(c, http.MethodGet, path, nil, nil)
+		var out apiChangeListJSON
+		if err := json.Unmarshal([]byte(body), &out); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		var all strings.Builder
+		for _, ch := range out.Changes {
+			all.WriteString(ch.Field + " " + ch.NewValue + " " + ch.Description + "\n")
+		}
+		if !strings.Contains(all.String(), want) || (not != "" && strings.Contains(all.String(), not)) {
+			t.Errorf("%s = %s, want %q and not %q", path, all.String(), want, not)
+		}
+	}
+	check("/api/v1/changes?since=24h&kind=scope_added", added, "")
+	check("/api/v1/changes?since=24h&kind=scope_added&field=in_scope", added, excluded)
+	check("/api/v1/changes?since=24h&kind=scope_added&field=out_of_scope", excluded, added)
+	check("/api/v1/changes?since=24h&kind=scope_added&field=in_scope,out_of_scope", added, "")
+}

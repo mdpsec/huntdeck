@@ -29,6 +29,7 @@ curl -s "http://127.0.0.1:8080/api/v1/stats?sort=perreport&bounty=1"     # progr
 curl -s "http://127.0.0.1:8080/api/v1/stats/platforms"     # the Stats page: every platform, with a year of months
 curl -s "http://127.0.0.1:8080/api/v1/stats/platforms/hackerone?limit=20"     # a platform and its programs
 curl -s "http://127.0.0.1:8080/api/v1/changes?since=24h"
+curl -s "http://127.0.0.1:8080/api/v1/changes?since=24h&kind=scope_added&field=in_scope"   # new in-scope assets only (not out-of-scope exclusions)
 curl -s "http://127.0.0.1:8080/api/v1/match?host=app.example.com"
 curl -s "http://127.0.0.1:8080/api/v1/targets?kind=wildcards&sort=best"   # newest, most promising first
 subfinder -d example.com -silent | curl -s --data-binary @- "http://127.0.0.1:8080/api/v1/match?format=txt"   # keep the in-scope hosts

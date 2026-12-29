@@ -2333,7 +2333,7 @@
         ],
         "operationId": "listChanges",
         "summary": "List changes",
-        "description": "What changed on the platforms: programs added, removed, paused and reopened, scope added, removed and edited, bounty and policy changes, announcements. Every change, oldest first unless order=newest.",
+        "description": "What changed on the platforms: programs added, removed, paused and reopened, scope added, removed and edited, bounty and policy changes, announcements. Every change, oldest first unless order=newest. A scope_added change carries field=in_scope for a newly added in-scope asset, or field=out_of_scope for an exclusion added to the out-of-scope list; use the field parameter to select one side.",
         "parameters": [
           {
             "name": "since",
@@ -2348,7 +2348,7 @@
           {
             "name": "kind",
             "in": "query",
-            "description": "Only these kinds, comma-separated.",
+            "description": "Only these kinds, comma-separated. scope_added includes both in-scope additions (field=in_scope) and out-of-scope exclusions added (field=out_of_scope); combine with field to select one side.",
             "schema": {
               "type": "array",
               "items": {
@@ -2372,6 +2372,15 @@
             "example": "scope_added",
             "style": "form",
             "explode": false
+          },
+          {
+            "name": "field",
+            "in": "query",
+            "description": "Only changes with these fields, comma-separated. For scope changes: in_scope or out_of_scope (for example kind=scope_added&field=in_scope for new in-scope assets only).",
+            "schema": {
+              "type": "string"
+            },
+            "example": "in_scope"
           },
           {
             "name": "platform",

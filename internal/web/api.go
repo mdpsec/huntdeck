@@ -196,6 +196,9 @@ func (s *server) apiChanges(w http.ResponseWriter, r *http.Request) {
 	if k := q.Get("kind"); k != "" {
 		f.Kinds = strings.Split(k, ",")
 	}
+	if fld := q.Get("field"); fld != "" {
+		f.Fields = strings.Split(fld, ",")
+	}
 	if prog := q.Get("program"); prog != "" {
 		plat, handle, ok := strings.Cut(prog, "/")
 		ids, err := s.Store.ProgramIDs(r.Context(), canonicalPlatform(plat))
