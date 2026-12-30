@@ -76,7 +76,7 @@ func (s *Store) NotifyChangesSince(ctx context.Context, since time.Time) ([]Noti
 func (s *Store) notifyChanges(ctx context.Context, where string, args ...any) ([]NotifyChange, error) {
 	//nolint:gosec // constant fragments; values are bound parameters
 	rows, err := s.db.R.QueryContext(ctx, `
-		SELECT c.id, COALESCE(c.poll_run_id, 0), c.occurred_at, c.kind, c.field, c.old_value, c.new_value,
+		SELECT c.id, COALESCE(c.poll_run_id, 0), c.occurred_at, c.kind, c.field, `+shownValue("old_value")+`, `+shownValue("new_value")+`,
 			CASE WHEN c.kind = 'state_changed' THEN `+flipsUpTo+` ELSE 0 END,
 			(SELECT MAX(f.occurred_at) FROM changes f WHERE c.kind = 'state_changed' AND f.program_id = c.program_id
 				AND f.kind = 'state_changed' AND (f.occurred_at < c.occurred_at OR (f.occurred_at = c.occurred_at AND f.id < c.id))),

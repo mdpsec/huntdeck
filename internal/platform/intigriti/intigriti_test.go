@@ -178,6 +178,12 @@ func TestFetchScope(t *testing.T) {
 		t.Fatalf("entries:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 
+	for i, want := range []string{"Tier 1", "Tier 3", "", "Tier 2", ""} { // No Bounty and out of scope are in no row
+		if es[i].RewardGroup != want {
+			t.Errorf("%s: reward group %q, want %q", es[i].Identifier, es[i].RewardGroup, want)
+		}
+	}
+
 	for _, id := range []string{"33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"} {
 		if _, err := c.FetchScope(context.Background(), platform.Program{Handle: id, PlatformID: id}); !errors.Is(err, platform.ErrScopeUnavailable) {
 			t.Errorf("%s: err = %v", id, err)

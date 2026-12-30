@@ -47,7 +47,8 @@ func (c *Client) Stats() (requests, rateLimited int64) { return c.http.Stats() }
 Map the platform's asset types to the normalised ones in `internal/scope`
 (`scope.AssetWildcard`, `scope.AssetURL`, …), and keep the platform's own
 in `PlatformAssetType`. Give each scope entry the platform's ID where it has
-one, so edits stay edits.
+one, so edits stay edits, and in `RewardGroup` the `Scope` of its row of the
+bounty table where the platform pays assets by group.
 
 ## 2. Optional interfaces
 

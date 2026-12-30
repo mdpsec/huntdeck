@@ -259,7 +259,11 @@ func rewardRows(t bountyTableJSON) []platform.RewardRow {
 	return out
 }
 
-// tierName names a bounty tier the way scope entries' MaxSeverity does.
+// tierName names a bounty tier the way the scope's tiers do ("Tier 1").
+// The bounty table gives only ids, which don't follow the names: 5 is Out
+// Of Scope, so Tier 4 and Tier 5, added later, are 6 and 7 (of the 127
+// programs with a table, 12 have a row for 6 and 6 one for 7: the same
+// that list assets in Tier 4 and in Tier 5; checked 2026-12-29).
 func tierName(id int) string {
 	switch id {
 	case 4:
@@ -268,10 +272,15 @@ func tierName(id int) string {
 		return "Tier 2"
 	case 2:
 		return "Tier 3"
+	case 6:
+		return "Tier 4"
+	case 7:
+		return "Tier 5"
 	case 1:
 		return "No Bounty"
 	}
-	return fmt.Sprintf("Tier %d", id)
+	// Not "Tier 8", which would pass for one of Intigriti's names.
+	return fmt.Sprintf("Unknown tier (id %d)", id)
 }
 
 // getPublic reads a public page's JSON. It sends no token: these pages are

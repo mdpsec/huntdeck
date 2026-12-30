@@ -158,6 +158,8 @@
 .scope-table th.sc-asset { width: 36%; }
 .scope-table th.sc-type { width: 120px; }
 .scope-table th.sc-bounty, .scope-table th.sc-sev { width: 96px; }
+.scope-table th.sc-group { width: 150px; }
+.scope-table td.sc-group { min-width: 0; color: var(--text-2); overflow-wrap: anywhere; }
 .scope-table th.sc-added { width: 112px; } /* "≤ 2018-12-12"; its age is in the tooltip */
 .scope-table td.asset { min-width: 0; max-width: none; }
 .scope-table td.asset .expands { margin-top: 3px; font-family: var(--mono); font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
@@ -177,26 +179,33 @@
 }
 /* The columns follow the panel's width (the rules sit beside it down to
    1151px): narrower, the short columns tighten; narrower still, Added
-   gives way when Bounty and Severity both show (the "new" chip still
-   marks recent assets), then when either does, and last Notes when both
-   do, so Asset keeps room. */
+   gives way when two of Bounty, Severity and Reward group show (the "new"
+   chip still marks recent assets), then when one does, and last Notes
+   when two do, so Asset keeps room. Reward group is the wide one: with it
+   Notes gives way sooner, and with all three both do. */
 .scope-panel { container: scope / inline-size; }
 @container scope (max-width: 899px) {
   .scope-table th.sc-asset { width: 40%; }
   .scope-table th.sc-type { width: 100px; }
   .scope-table th.sc-bounty { width: 84px; }
   .scope-table th.sc-sev { width: 84px; }
+  .scope-table th.sc-group { width: 120px; }
+  .scope-table:has(th.sc-bounty):has(th.sc-sev):has(th.sc-group) .sc-added { display: none; }
 }
 @container scope (max-width: 759px) {
-  .scope-table:has(th.sc-bounty):has(th.sc-sev) .sc-added { display: none; }
+  .scope-table:has(th.sc-bounty):has(th.sc-sev):has(th.sc-group) .sc-notes { display: none; }
+  .scope-table:is(:has(th.sc-bounty):has(th.sc-sev, th.sc-group), :has(th.sc-sev):has(th.sc-group)) .sc-added { display: none; }
+}
+@container scope (max-width: 679px) {
+  .scope-table:has(th.sc-group):has(th.sc-bounty, th.sc-sev) .sc-notes { display: none; }
 }
 @container scope (max-width: 599px) {
-  .scope-table:has(th.sc-bounty, th.sc-sev) .sc-added { display: none; }
+  .scope-table:has(th.sc-bounty, th.sc-sev, th.sc-group) .sc-added { display: none; }
   .scope-table:has(th.sc-bounty):has(th.sc-sev) .sc-notes { display: none; }
 }
 @media (max-width: 700px) {
   /* A phone: asset and type; the rest is a tap away on the platform. */
-  .scope-table :is(.sc-bounty, .sc-sev, .sc-added, .sc-notes) { display: none; }
+  .scope-table :is(.sc-bounty, .sc-sev, .sc-group, .sc-added, .sc-notes) { display: none; }
   .scope-table th.sc-asset { width: auto; }
   .scope-bar .seg em { display: none; } /* the counts are on the tab and the type chips */
 }

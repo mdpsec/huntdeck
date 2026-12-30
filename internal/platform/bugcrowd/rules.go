@@ -24,13 +24,7 @@ func (vd versionDoc) detail() platform.ScopeDetail {
 	}
 	d := platform.ScopeDetail{Policy: strings.Join(parts, "\n\n"), Rewards: []platform.RewardRow{}}
 	for _, g := range vd.Data.Scope {
-		r := g.RewardRange
-		if !g.InScope || r == nil {
-			continue
-		}
-		row := platform.RewardRow{Scope: strings.TrimSpace(g.Name), Critical: cents(r.P1Min, r.P1),
-			High: cents(r.P2Min, r.P2), Medium: cents(r.P3Min, r.P3), Low: cents(r.P4Min, r.P4)}
-		if row.Critical.Max > 0 || row.High.Max > 0 || row.Medium.Max > 0 || row.Low.Max > 0 {
+		if row, ok := g.rewardRow(); ok {
 			d.Rewards = append(d.Rewards, row)
 		}
 	}
@@ -49,6 +43,21 @@ func (vd versionDoc) detail() platform.ScopeDetail {
 		}
 	}
 	return d
+}
+
+// rewardRow is the group's row in the bounty table; ok is false for a group
+// that has none: out of scope, or not paying for any of P1 to P4.
+func (g scopeGroup) rewardRow() (row platform.RewardRow, ok bool) {
+	r := g.RewardRange
+	if !g.InScope || r == nil {
+		return platform.RewardRow{}, false
+	}
+	row = platform.RewardRow{Scope: strings.TrimSpace(g.Name), Critical: cents(r.P1Min, r.P1),
+		High: cents(r.P2Min, r.P2), Medium: cents(r.P3Min, r.P3), Low: cents(r.P4Min, r.P4)}
+	if row.Critical.Max <= 0 && row.High.Max <= 0 && row.Medium.Max <= 0 && row.Low.Max <= 0 {
+		return platform.RewardRow{}, false
+	}
+	return row, true
 }
 
 // engagementState maps a brief's engagement state to a program state: ""

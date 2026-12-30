@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/mdpsec/huntdeck/internal/platform"
@@ -89,7 +90,10 @@ type EntryView struct {
 	AddedByPlatform bool
 	AddedBound      bool // added on or before AddedAt: the platform's history starts there
 	CVSS            platform.CVSSRequirements
-	Targets         []scope.Target
+	// RewardGroup is the row of the program's bounty table the entry is in,
+	// as that row's Scope says; "" where the platform doesn't say.
+	RewardGroup string
+	Targets     []scope.Target
 }
 
 // Program returns one program's details, or ErrNotFound.
@@ -137,7 +141,7 @@ func (s *Store) Program(ctx context.Context, platformName, handle string) (*Prog
 	rows, err := s.db.R.QueryContext(ctx, `
 		SELECT e.id, e.entry_key, e.in_scope, e.asset_type, e.platform_asset_type, e.identifier, e.bounty_eligible, e.max_severity,
 			e.instruction, e.first_seen_at, e.removed_at, e.added_at, e.platform_created_at IS NOT NULL, e.added_bound,
-			e.cvss_confidentiality, e.cvss_integrity, e.cvss_availability, t.kind, t.value, t.host, t.apex
+			e.cvss_confidentiality, e.cvss_integrity, e.cvss_availability, e.reward_group, t.kind, t.value, t.host, t.apex
 		FROM scope_entries e LEFT JOIN scope_targets t ON t.scope_entry_id = e.id
 		WHERE e.program_id = ?
 		ORDER BY e.removed_at IS NOT NULL, e.in_scope DESC, e.bounty_eligible DESC, lower(e.identifier), e.id, t.id`, d.ID)
@@ -151,7 +155,7 @@ func (s *Store) Program(ctx context.Context, platformName, handle string) (*Prog
 		var rem, added, kind, value, host, apex sql.NullString
 		if err := rows.Scan(&e.ID, &e.Key, &e.InScope, &e.AssetType, &e.PlatformAssetType, &e.Identifier, &e.BountyEligible,
 			&e.MaxSeverity, &e.Instruction, &first, &rem, &added, &e.AddedByPlatform, &e.AddedBound,
-			&e.CVSS.Confidentiality, &e.CVSS.Integrity, &e.CVSS.Availability, &kind, &value, &host, &apex); err != nil {
+			&e.CVSS.Confidentiality, &e.CVSS.Integrity, &e.CVSS.Availability, &e.RewardGroup, &kind, &value, &host, &apex); err != nil {
 			return nil, err
 		}
 		if n := len(d.Entries); n == 0 || d.Entries[n-1].ID != e.ID {
@@ -179,6 +183,7 @@ func (s *Store) Program(ctx context.Context, platformName, handle string) (*Prog
 			return nil, fmt.Errorf("rewards: %w", err)
 		}
 	}
+	d.nameOwnRows()
 	for _, id := range d.PublicStats.Profile.CredentialScopes {
 		for i := range d.Entries {
 			if d.Entries[i].Key == id {
@@ -188,4 +193,23 @@ func (s *Store) Program(ctx context.Context, platformName, handle string) (*Prog
 		}
 	}
 	return &d, nil
+}
+
+// nameOwnRows gives the entries with a row of the bounty table to
+// themselves that row as their group. HackerOne's tables are made of such
+// rows, named after the asset; they come with the stats, not the scope, so
+// the two meet here.
+func (d *ProgramDetail) nameOwnRows() {
+	for i := range d.Entries {
+		e := &d.Entries[i]
+		if e.RewardGroup != "" || !e.InScope || e.RemovedAt != nil {
+			continue
+		}
+		for _, r := range d.PublicStats.Rewards {
+			if r.Scope != "" && strings.EqualFold(r.Scope, e.Identifier) {
+				e.RewardGroup = r.Scope
+				break
+			}
+		}
+	}
 }

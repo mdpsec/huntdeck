@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mdpsec/huntdeck/internal/db"
 	"github.com/mdpsec/huntdeck/internal/db/dbtest"
 	"github.com/mdpsec/huntdeck/internal/platform"
 	"github.com/mdpsec/huntdeck/internal/platform/fake"
@@ -18,6 +19,7 @@ import (
 
 type env struct {
 	t     testing.TB
+	db    *db.DB
 	store *store.Store
 	sync  *Syncer
 	fake  *fake.Platform
@@ -29,9 +31,13 @@ func TestMain(m *testing.M) { os.Exit(dbtest.Main(m)) }
 
 func newEnv(t testing.TB) *env {
 	t.Helper()
-	d := dbtest.Open(t)
+	return newEnvOn(t, dbtest.Open(t))
+}
+
+func newEnvOn(t testing.TB, d *db.DB) *env {
+	t.Helper()
 	log := slog.New(slog.DiscardHandler)
-	e := &env{t: t, fake: fake.New(), clock: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)}
+	e := &env{t: t, db: d, fake: fake.New(), clock: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)}
 	e.store = store.New(d, func() time.Time { return e.clock })
 	e.sync = New(e.store, log, 3)
 	return e

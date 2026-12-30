@@ -72,3 +72,39 @@ func TestEngagementState(t *testing.T) {
 		}
 	}
 }
+
+// Each target names its group's row of the bounty table as the table does,
+// and only where there is one.
+func TestTargetsNameTheirRewardRow(t *testing.T) {
+	f := newFake(t)
+	c := f.client(t, Options{})
+	es, _, err := c.FetchScopeDetail(context.Background(), program(f, "acme-bb", "/engagements/acme-bb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"Tier 1", "Tier 1", "Tier 1", "Tier 1", "Tier 1", "", ""} { // the points tier pays nothing, the last is out of scope
+		if es[i].RewardGroup != want {
+			t.Errorf("%s: reward group %q, want %q", es[i].Identifier, es[i].RewardGroup, want)
+		}
+	}
+
+	cents := func(n int) *int { return &n }
+	group := func(name string, in bool) scopeGroup {
+		return scopeGroup{ID: name, Name: name, InScope: in, Targets: []targetJSON{{ID: "t", Name: "app.acme.example.com", Category: "website"}}}
+	}
+	paid, onlyP5, out, unpaid := group(" Core\tapps ", true), group("Informational", true), group("Partners", false), group("Labs", true)
+	paid.RewardRange = &rewardRangeJSON{P1: cents(100000)}
+	onlyP5.RewardRange = &rewardRangeJSON{P5: cents(5000)}
+	out.RewardRange = &rewardRangeJSON{P1: cents(100000)}
+	var vd versionDoc
+	vd.Data.Scope = []scopeGroup{paid, onlyP5, out, unpaid}
+	rows := vd.detail().Rewards
+	if len(rows) != 1 || rows[0].Scope != "Core\tapps" {
+		t.Fatalf("rewards = %+v, want one row, Core apps", rows)
+	}
+	for i, e := range vd.entries() {
+		if want := []string{rows[0].Scope, "", "", ""}[i]; e.RewardGroup != want {
+			t.Errorf("target of group %d: reward group %q, want %q", i, e.RewardGroup, want)
+		}
+	}
+}

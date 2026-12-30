@@ -127,6 +127,37 @@ func (t *Tx) SetEntryCVSS(ctx context.Context, programID int64, byKey map[string
 	return nil
 }
 
+// SetEntryRewardGroups records which bounty table row each of the program's
+// scope entries is in, by entry key, writing only those that differ.
+// Entries byKey doesn't have (removed ones) keep theirs.
+func (t *Tx) SetEntryRewardGroups(ctx context.Context, programID int64, byKey map[string]string) error {
+	rows, err := t.tx.QueryContext(ctx, `SELECT id, entry_key, reward_group FROM scope_entries WHERE program_id = ?`, programID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	changed := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var key, stored string
+		if err := rows.Scan(&id, &key, &stored); err != nil {
+			return err
+		}
+		if group, ok := byKey[key]; ok && group != stored {
+			changed[id] = group
+		}
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	for id, group := range changed {
+		if _, err := t.tx.ExecContext(ctx, `UPDATE scope_entries SET reward_group = ? WHERE id = ?`, group, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // LivePrograms returns handle → ID for programs of platform not marked removed.
 func (t *Tx) LivePrograms(ctx context.Context, platformName string) (map[string]int64, error) {
 	rows, err := t.tx.QueryContext(ctx, `SELECT handle, id FROM programs WHERE platform = ? AND removed_at IS NULL`, platformName)

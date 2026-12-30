@@ -39,6 +39,21 @@ curl -s -X POST "http://127.0.0.1:8080/api/v1/poll/hackerone?mode=quick"
 curl -s -X POST "http://127.0.0.1:8080/api/v1/poll/bugcrowd?mode=reports"   # only your reports, now (Update all)
 ```
 
+**Hidden names.** A platform can black out an asset's name (`████████`;
+Bugcrowd does on some programs, paused ones among them). While it does,
+`/api/v1/changes` gives the blacked-out name in place of the asset's
+earlier names and notes in `old_value` and `new_value`, as the program's
+scope does in `identifier`.
+
+**Reward groups.** Many programs pay some assets more than others. A
+program's `program_stats.rewards` is its bounty table, and a scope entry's
+`reward_group` the row it is in: the same text as that row's `scope`
+(Bugcrowd's target group, Intigriti's tier, YesWeHack's asset value, on
+HackerOne the asset's own name where it has a row to itself). It's left out
+where the platform doesn't say, and for an asset in no row, as one that
+pays nothing. A program can give two rows the same name. A change of group
+isn't listed under Changes.
+
 **Test credentials.** Some programs hand out test accounts on their own
 systems: for some scope entries on HackerOne, for the whole program on
 Bugcrowd (one entry, `scope_id` `program`).

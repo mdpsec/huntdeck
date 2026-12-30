@@ -54,8 +54,16 @@ type Act struct {
 	// email, not a password or code): after a dropped connection the
 	// login starts over rather than failing.
 	Repeatable bool
-	Do         func(ctx context.Context, p Page) error
+	// Again, if set, does the act again when the page is still at its
+	// step this long after, up to againMax times: a click on a page that
+	// isn't ready for it is lost. Only for acts that just click, never
+	// for ones that send a password or code.
+	Again time.Duration
+	Do    func(ctx context.Context, p Page) error
 }
+
+// againMax is how often an act with Again set is done again.
+const againMax = 3
 
 // Run signs in in the shared browser's tab of that name, and copies the
 // Sites' cookies into jar. The browser keeps its profile, and with it a
@@ -79,7 +87,7 @@ func (f Flow) Run(ctx context.Context, host *Host, tab string, jar http.CookieJa
 	if err := p.Navigate(ctx, f.Start); err != nil {
 		return fmt.Errorf("%s: %w", f.Who, err)
 	}
-	at, err := f.next(ctx, p, "")
+	at, err := f.next(ctx, p, "", 0)
 	var last Act // the step before the current one
 	restarts := 0
 	for range 8 {
@@ -102,7 +110,7 @@ func (f Flow) Run(ctx context.Context, host *Host, tab string, jar http.CookieJa
 				return fmt.Errorf("%s: %w", f.Who, err)
 			}
 			last = Act{}
-			at, err = f.next(ctx, p, "neterror")
+			at, err = f.next(ctx, p, "neterror", 0)
 			continue
 		case at == Done:
 			if f.Take != nil {
@@ -137,24 +145,37 @@ func (f Flow) Run(ctx context.Context, host *Host, tab string, jar http.CookieJa
 			return fmt.Errorf("%s: %w", f.Who, err)
 		}
 		last = act
-		at, err = f.next(ctx, p, at)
+		step, again := at, act.Again
+		at, err = f.next(ctx, p, step, again)
+		for tries := 1; err == nil && at == step; tries++ {
+			// An error of a repeat isn't the step's own: the page may be
+			// moving on from the time before just then.
+			if act.Do(ctx, p) != nil || tries == againMax {
+				again = 0
+			}
+			at, err = f.next(ctx, p, step, again)
+		}
 	}
 	return fmt.Errorf("%s: too many steps", f.Who)
 }
 
 // next waits for the page to reach a step other than after, passing
 // through the Pass ones.
-func (f Flow) next(ctx context.Context, p Page, after string) (string, error) {
+func (f Flow) next(ctx context.Context, p Page, after string, again time.Duration) (string, error) {
 	wait := f.StepWait
 	if wait == 0 {
 		wait = 60 * time.Second
 	}
+	since := time.Now()
 	for {
 		at, err := p.WaitFor(ctx, f.Step, wait)
 		if err != nil {
 			return "", fmt.Errorf("%s: the page didn't move on from %s: %w", f.Who, cmp.Or(after, "the start"), err)
 		}
 		if at != after && !slices.Contains(f.Pass, at) {
+			return at, nil
+		}
+		if again > 0 && at == after && time.Since(since) >= again {
 			return at, nil
 		}
 		if err := f.pause(ctx, 700*time.Millisecond); err != nil {

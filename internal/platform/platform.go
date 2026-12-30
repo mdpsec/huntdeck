@@ -674,6 +674,11 @@ type ScopeEntry struct {
 	Instruction       string
 	CreatedAt         *time.Time
 	UpdatedAt         *time.Time
+	// RewardGroup is the row of the program's bounty table the asset is in,
+	// named as RewardRow.Scope names it, so the two join by it; empty when
+	// the scope doesn't say, or the asset is in no row. Changes to it aren't
+	// tracked as scope changes.
+	RewardGroup string
 	// CVSS is how much the asset's confidentiality, integrity and
 	// availability matter to the program (HackerOne); empty when not given.
 	// Changes to it aren't tracked as scope changes.

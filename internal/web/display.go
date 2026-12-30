@@ -234,7 +234,10 @@ func describeChange(c store.ChangeView) string {
 		if c.Field == "instruction" {
 			return "Scope instructions changed" + strings.Replace(of, " of ", ": ", 1)
 		}
-		old, cur := c.OldValue, c.NewValue
+		old, cur := assetText(c.OldValue), assetText(c.NewValue)
+		if old == cur { // both hidden: the names aren't told, the edit is
+			return "Scope " + field + " changed: " + assetText(c.Asset)
+		}
 		if old == "" {
 			old = "—"
 		}

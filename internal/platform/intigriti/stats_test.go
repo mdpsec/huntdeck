@@ -2,11 +2,15 @@ package intigriti
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mdpsec/huntdeck/internal/httpclient"
@@ -121,5 +125,44 @@ func TestFetchProgramStats(t *testing.T) {
 				t.Error("requested a program without a public page")
 			}
 		})
+	}
+}
+
+// The bounty table gives tiers by id only, the scope by id and name: a tier
+// has one name in both, so an asset's tier leads to its row.
+func TestTiersHaveOneName(t *testing.T) {
+	tiers := []enum{{4, "Tier 1"}, {3, "Tier 2"}, {2, "Tier 3"}, {6, "Tier 4"}, {7, "Tier 5"}, {1, "No Bounty"}, {tierOutOfScope, "Out Of Scope"}}
+	var domains []domainJSON
+	var table []string
+	for _, tier := range tiers {
+		domains = append(domains, domainJSON{ID: tier.Value, Endpoint: "app.acme.example.com", Type: enum{1, "Url"}, Tier: tier})
+		pays := 0
+		if tier.ID != 1 && tier.ID != tierOutOfScope {
+			pays = 1000
+		}
+		table = append(table, fmt.Sprintf(`{"bountyTierId": %d, "bountyRanges": [{"minScore": 9, "maxScore": 10, "maxBounty": {"value": %d}}]}`, tier.ID, pays))
+	}
+	var bt bountyTableJSON
+	if err := json.Unmarshal([]byte(`{"content": {"bountyRows": [`+strings.Join(table, ",")+`]}}`), &bt); err != nil {
+		t.Fatal(err)
+	}
+	var rows []string
+	for _, r := range rewardRows(bt) {
+		rows = append(rows, r.Scope)
+	}
+	if want := []string{"Tier 1", "Tier 2", "Tier 3", "Tier 4", "Tier 5"}; !slices.Equal(rows, want) {
+		t.Errorf("rows = %q, want %q", rows, want)
+	}
+	for i, e := range domainEntries(domains) {
+		want := tiers[i].Value
+		if !slices.Contains(rows, want) {
+			want = "" // no such row
+		}
+		if e.RewardGroup != want {
+			t.Errorf("tier %d (%s): reward group %q, want %q", tiers[i].ID, tiers[i].Value, e.RewardGroup, want)
+		}
+	}
+	if got := tierName(8); got == "Tier 8" { // an id we don't know has no number to give
+		t.Errorf("tierName(8) = %q", got)
 	}
 }

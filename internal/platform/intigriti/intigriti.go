@@ -46,7 +46,7 @@ const (
 const (
 	statusOpen      = 3
 	statusSuspended = 4 // paused, e.g. close to budget
-	tierOutOfScope  = 5 // others: 1 No Bounty, 2 Tier 3, 3 Tier 2, 4 Tier 1
+	tierOutOfScope  = 5 // the others: tierName
 
 	levelApplication = 2 // anyone can apply
 	levelRegistered  = 3 // any logged-in researcher
@@ -425,7 +425,10 @@ func domainEntries(content []domainJSON) []platform.ScopeEntry {
 			Instruction:       strings.TrimSpace(dom.Description),
 		}
 		if in && dom.Tier.Value != "" {
-			e.MaxSeverity = dom.Tier.Value // "Tier 1" .. "Tier 3" or "No Bounty"
+			e.MaxSeverity = dom.Tier.Value // "Tier 1" .. "Tier 5" or "No Bounty"
+		}
+		if e.BountyEligible {
+			e.RewardGroup = dom.Tier.Value // as the bounty table's rows are named: tierName
 		}
 		out = append(out, e)
 	}

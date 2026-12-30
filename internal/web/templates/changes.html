@@ -27,7 +27,7 @@
       <tr data-at="{{iso .OccurredAt}}" data-href="{{if hasDetail .Kind}}/changes/{{.ID}}{{else}}/programs/{{.Program.Platform}}/{{.Program.Handle}}?tab=changes{{end}}">
         <td class="c-prog">{{template "pname" (plink .Program)}}</td>
         <td class="c-tag"><span class="tag {{changeClass .Kind}}">{{changeTag .Kind}}</span></td>
-        {{$d := change .}}<td class="c-detail" title="{{$d}}">{{with changeSubject .}}<span class="asset">{{.}}</span>{{else}}<span class="muted">{{truncate $d 200}}</span>{{end}}{{if hasDetail .Kind}}<a class="view" href="/changes/{{.ID}}">{{if eq .Kind "announcement"}}read{{else}}view diff{{end}}</a>{{end}}</td>
+        {{$d := change .}}<td class="c-detail" title="{{$d}}">{{with changeSubject .}}<span class="asset">{{template "asset" .}}</span>{{else}}<span class="muted">{{truncate $d 200}}</span>{{end}}{{if hasDetail .Kind}}<a class="view" href="/changes/{{.ID}}">{{if eq .Kind "announcement"}}read{{else}}view diff{{end}}</a>{{end}}</td>
         <td class="c-when"><span class="when{{if fresh .OccurredAt}} fresh{{end}}" title="{{datetime .OccurredAt}}">{{ago .OccurredAt}}</span></td>
         <td class="c-open">{{template "open-ext" .Program}}</td>
       </tr>

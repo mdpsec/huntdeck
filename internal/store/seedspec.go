@@ -20,8 +20,8 @@ package store
 
 // seedTable is how one table is copied. Cols are copied as they are, or as
 // the expression after "=" ("reporter=”"); Omit are left at their
-// defaults. Where is the rows' filter, with {src} for the schema copied
-// from. Replace makes rows replace ones already there (settings).
+// defaults. Where is the rows' filter; there and in expressions {src} is
+// the schema copied from. Replace makes rows replace ones already there (settings).
 type seedTable struct {
 	Name    string
 	Cols    []string
@@ -92,7 +92,7 @@ var seedTables = []seedTable{
 		Cols: []string{"id", "program_id", "entry_key", "in_scope", "asset_type", "platform_asset_type", "identifier",
 			"bounty_eligible", "max_severity", "instruction", "platform_created_at", "platform_updated_at", "content_hash",
 			"first_seen_at", "updated_at", "removed_at", "added_at", "added_bound", "cvss_confidentiality", "cvss_integrity",
-			"cvss_availability"},
+			"cvss_availability", "reward_group"},
 	},
 	{
 		Name: "scope_targets", Where: seedOfPublic + ` AND scope_entry_id IN (SELECT id FROM {src}.scope_entries)`,
@@ -103,7 +103,8 @@ var seedTables = []seedTable{
 		// aren't copied, and they're marked notified when they happened,
 		// not when the user's notifications went out.
 		Name: "changes", Where: seedOfPublic + ` {changes}`,
-		Cols: []string{"id", "occurred_at", "program_id", "scope_entry_id", "kind", "field", "old_value", "new_value",
+		Cols: []string{"id", "occurred_at", "program_id", "scope_entry_id", "kind", "field",
+			seedValue("old_value"), seedValue("new_value"), // without names the platform has since hidden
 			"notified_at=occurred_at"},
 		Omit: []string{"poll_run_id"},
 	},

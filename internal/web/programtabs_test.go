@@ -1,6 +1,9 @@
 package web
 
 import (
+	"context"
+	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -15,22 +18,34 @@ func TestSameColumns(t *testing.T) {
 	e := func(bounty bool, sev string) store.EntryView {
 		return store.EntryView{BountyEligible: bounty, MaxSeverity: sev}
 	}
+	g := func(e store.EntryView, group string) store.EntryView {
+		e.RewardGroup = group
+		return e
+	}
+	named := store.EntryView{BountyEligible: true, Identifier: "Shop.acme.example", RewardGroup: "shop.acme.example"}
+	valued := store.EntryView{BountyEligible: true, Instruction: "Asset value: high", RewardGroup: "Asset value: high"}
 	tests := []struct {
-		name             string
-		list             []store.EntryView
-		bounty, severity bool
-		same             string
+		name                    string
+		list                    []store.EntryView
+		bounty, severity, group bool
+		same                    string
 	}{
-		{"empty", nil, true, true, ""},
-		{"all the same", []store.EntryView{e(true, "critical"), e(true, "critical")}, false, false, "All bounty-eligible, up to critical"},
-		{"no bounties, unrated", []store.EntryView{e(false, ""), e(false, "")}, false, false, "No bounties"},
-		{"severity differs", []store.EntryView{e(true, "high"), e(true, "critical")}, false, true, "All bounty-eligible"},
-		{"both differ", []store.EntryView{e(true, "none"), e(false, "low")}, true, true, ""},
+		{"empty", nil, true, true, false, ""},
+		{"all the same", []store.EntryView{e(true, "critical"), e(true, "critical")}, false, false, false, "All bounty-eligible, up to critical"},
+		{"no bounties, unrated", []store.EntryView{e(false, ""), e(false, "")}, false, false, false, "No bounties"},
+		{"severity differs", []store.EntryView{e(true, "high"), e(true, "critical")}, false, true, false, "All bounty-eligible"},
+		{"both differ", []store.EntryView{e(true, "none"), e(false, "low")}, true, true, false, ""},
+		{"two groups", []store.EntryView{g(e(true, ""), "Core"), g(e(true, ""), "Partners")}, false, false, true, "All bounty-eligible"},
+		{"one without", []store.EntryView{g(e(true, ""), "Core"), e(false, "")}, true, false, true, ""},
+		{"one group", []store.EntryView{g(e(true, ""), "Core"), g(e(true, ""), "Core")}, false, false, false, "All bounty-eligible, reward group Core"},
+		{"the severity says it", []store.EntryView{g(e(true, "Tier 1"), "Tier 1"), g(e(true, "Tier 2"), "Tier 2")}, false, true, false, "All bounty-eligible"},
+		{"one tier", []store.EntryView{g(e(true, "Tier 1"), "Tier 1"), g(e(true, "Tier 1"), "Tier 1")}, false, false, false, "All bounty-eligible, up to Tier 1"},
+		{"the note or the asset says it", []store.EntryView{named, valued, e(true, "")}, false, false, false, "All bounty-eligible"},
 	}
 	for _, tt := range tests {
-		b, s, same := sameColumns(tt.list)
-		if b != tt.bounty || s != tt.severity || same != tt.same {
-			t.Errorf("%s: got %v %v %q, want %v %v %q", tt.name, b, s, same, tt.bounty, tt.severity, tt.same)
+		b, s, gr, same := sameColumns(tt.list)
+		if b != tt.bounty || s != tt.severity || gr != tt.group || same != tt.same {
+			t.Errorf("%s: got %v %v %v %q, want %v %v %v %q", tt.name, b, s, gr, same, tt.bounty, tt.severity, tt.group, tt.same)
 		}
 	}
 }
@@ -233,5 +248,71 @@ func TestAmountRange(t *testing.T) {
 		if got := amountRangeFull(tt.lo, tt.hi, "USD"); got != tt.wantFull {
 			t.Errorf("amountRangeFull = %q, want %q", got, tt.wantFull)
 		}
+	}
+}
+
+// An asset's row of the bounty table: the API gives it with each scope
+// entry, v1 and v2 alike, named as the table names it, and leaves it out
+// where there is none; the Scope tab has a column for it.
+func TestRewardGroupShown(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	c := e.client()
+	in := func(id, ident, group string) platform.ScopeEntry {
+		return platform.ScopeEntry{PlatformID: id, InScope: true, AssetType: "domain", Identifier: ident, BountyEligible: true, RewardGroup: group}
+	}
+	out := in("4", "blog.acme.example", "")
+	out.InScope, out.BountyEligible = false, false
+	max := platform.RewardRange{Max: 900}
+	e.fake.SetScope("acme", in("1", "app.acme.example", "Core & <b>more</b>"), in("2", "api.acme.example", ""), in("3", "Own.acme.example", ""), out)
+	e.fake.SetStats("acme", platform.ProgramStats{Rewards: []platform.RewardRow{{Scope: "Core & <b>more</b>", High: max}, {High: max},
+		{Scope: "own.acme.example", High: max}, {Scope: "blog.acme.example", High: max}}})
+	if _, err := e.syncer.RefreshPrograms(context.Background(), e.fake, []string{"acme"}); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"app.acme.example": "Core & <b>more</b>", "Own.acme.example": "own.acme.example"} // the last has a row to itself, as HackerOne's do
+	for _, v := range []string{"v1", "v2"} {
+		var prog struct {
+			Scope []struct {
+				Identifier string  `json:"identifier"`
+				RemovedAt  *string `json:"removed_at"`
+				Group      *string `json:"reward_group"`
+			} `json:"scope"`
+			Stats struct {
+				Rewards []struct {
+					Scope string `json:"scope"`
+				} `json:"rewards"`
+			} `json:"program_stats"`
+		}
+		_, body := e.do(c, "GET", "/api/"+v+"/programs/fake/acme", nil, nil)
+		if err := json.Unmarshal([]byte(body), &prog); err != nil {
+			t.Fatal(err)
+		}
+		rows := map[string]bool{}
+		for _, r := range prog.Stats.Rewards {
+			rows[r.Scope] = true
+		}
+		got := map[string]string{}
+		for _, s := range prog.Scope {
+			if s.Group == nil {
+				continue
+			}
+			got[s.Identifier] = *s.Group
+			if !rows[*s.Group] {
+				t.Errorf("%s: %s is in the group %q, which isn't in the table", v, s.Identifier, *s.Group)
+			}
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("%s: groups = %q, want %q", v, got, want)
+		}
+	}
+	_, page := e.do(c, "GET", "/programs/fake/acme?tab=scope", nil, nil)
+	for _, w := range []string{">Reward group</th>", `<td class="sc-group">Core &amp; &lt;b&gt;more&lt;/b&gt;</td>`, `<td class="sc-group"><span class="zero"`} {
+		if !strings.Contains(page, w) {
+			t.Errorf("the Scope tab lacks %q", w)
+		}
+	}
+	if _, page := e.do(c, "GET", "/programs/fake/acme?tab=scope&show=out", nil, nil); strings.Contains(page, "sc-group") {
+		t.Error("the out-of-scope list has a Reward group column")
 	}
 }

@@ -85,7 +85,8 @@ type ChangeFilter struct {
 	Offset        int
 }
 
-// Changes returns one page of changes and the total count.
+// Changes returns one page of changes and the total count. Names the
+// platform has since hidden are left out of their values (shownValue).
 func (s *Store) Changes(ctx context.Context, f ChangeFilter) ([]ChangeView, int, error) {
 	conds := []string{"c.occurred_at >= ?"}
 	args := []any{ts(f.Since)}
@@ -137,10 +138,11 @@ func (s *Store) Changes(ctx context.Context, f ChangeFilter) ([]ChangeView, int,
 		conds = append(conds, "c.id = ?")
 		args = append(args, f.ID)
 	}
-	from := ` FROM changes c JOIN programs p ON p.id = c.program_id` + join + ` WHERE ` + strings.Join(conds, " AND ")
+	from := ` FROM changes c JOIN programs p ON p.id = c.program_id` + join
+	where := ` WHERE ` + strings.Join(conds, " AND ")
 
 	var total int
-	if err := s.db.R.QueryRowContext(ctx, with+`SELECT COUNT(*)`+from, args...).Scan(&total); err != nil { //nolint:gosec // constant fragments; values are bound parameters
+	if err := s.db.R.QueryRowContext(ctx, with+`SELECT COUNT(*)`+from+where, args...).Scan(&total); err != nil { //nolint:gosec // constant fragments; values are bound parameters
 		return nil, 0, err
 	}
 	order := "c.occurred_at, c.id"
@@ -162,9 +164,9 @@ func (s *Store) Changes(ctx context.Context, f ChangeFilter) ([]ChangeView, int,
 		limit = 100
 	}
 	sel := with + `SELECT c.id, c.occurred_at, COALESCE(c.poll_run_id, 0), c.program_id, COALESCE(c.scope_entry_id, 0), c.kind,
-			c.field, c.old_value, c.new_value, p.platform, p.handle, p.name, p.url, p.private, p.state, p.currency,
-			COALESCE((SELECT se.identifier FROM scope_entries se WHERE se.id = c.scope_entry_id), ''), ` + flips
-	q := sel + from + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?` //nolint:gosec // constant fragments; values are bound parameters
+			c.field, ` + shownValue("old_value") + `, ` + shownValue("new_value") + `, p.platform, p.handle, p.name, p.url, p.private,
+			p.state, p.currency, COALESCE(e.identifier, ''), ` + flips
+	q := sel + from + ` LEFT JOIN scope_entries e ON e.id = c.scope_entry_id` + where + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?` //nolint:gosec // constant fragments; values are bound parameters
 	rows, err := s.db.R.QueryContext(ctx, q, append(args, limit, max(0, f.Offset))...)
 	if err != nil {
 		return nil, 0, err

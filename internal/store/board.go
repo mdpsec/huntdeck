@@ -24,7 +24,7 @@ func (s *Store) BoardChanges(ctx context.Context, since time.Time, states bool, 
 	}
 	//nolint:gosec // op is one of two constants; values are bound parameters
 	rows, err := s.db.R.QueryContext(ctx, `
-		SELECT c.id, c.occurred_at, c.program_id, c.kind, c.field, COALESCE(c.old_value, ''), COALESCE(c.new_value, ''),
+		SELECT c.id, c.occurred_at, c.program_id, c.kind, c.field, `+shownValue("old_value")+`, `+shownValue("new_value")+`,
 			p.platform, p.handle, p.name, p.url, p.private, p.state, COALESCE(e.identifier, ''), COALESCE(e.asset_type, '')
 		FROM changes c JOIN programs p ON p.id = c.program_id
 		LEFT JOIN scope_entries e ON e.id = c.scope_entry_id

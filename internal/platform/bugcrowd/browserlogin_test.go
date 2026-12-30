@@ -62,8 +62,11 @@ func oktaSite(t *testing.T) (*httptest.Server, *[]string) {
 				<button>Retry</button><a href="/cant">Can't verify?</a>
 				<a class="link js-switchAuthenticator" data-se="switchAuthenticator" href="/choose">Verify with something else</a>`)
 		case r.URL.Path == "/choose":
+			// The first click is lost, as one on Okta's page is while its
+			// buttons are shown but don't work yet.
 			page(w, `<h2>Verify it's you with a security method</h2><div class="authenticator-list">`+
-				row("Security Key or Biometric Authenticator", "webauthn", "/passkey")+row("Bugcrowd Legacy OTP", "custom_otp", "/code")+`</div>`)
+				row("Security Key or Biometric Authenticator", "webauthn", "/passkey")+row("Bugcrowd Legacy OTP", "custom_otp", "/code")+`</div>
+				<script>addEventListener('click', e => e.preventDefault(), {capture: true, once: true})</script>`)
 		case r.URL.Path == "/code":
 			page(w, `<form method="post" action="/done"><input name="credentials.passcode"></form>`)
 		case r.URL.Path == "/done":
@@ -83,8 +86,8 @@ func oktaSite(t *testing.T) (*httptest.Server, *[]string) {
 }
 
 // Okta asking for a passkey first: the login verifies with something
-// else, picks the authenticator app (Bugcrowd Legacy OTP) and types its
-// code.
+// else, picks the authenticator app (Bugcrowd Legacy OTP), again when the
+// click is lost, and types its code.
 func TestBrowserLoginSwitchesFromPasskey(t *testing.T) {
 	if _, err := browser.Find(""); err != nil {
 		t.Skip("no Chrome:", err)

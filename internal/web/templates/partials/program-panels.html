@@ -99,7 +99,7 @@
 {{/* One change (feedRow) of a list. */}}
 {{define "feed-row"}}<li data-at="{{iso .OccurredAt}}"><span class="when{{if fresh .OccurredAt}} fresh{{end}}" title="{{datetime .OccurredAt}}">{{date .OccurredAt}}</span>
     <span class="tag {{changeClass .Kind}}">{{changeTag .Kind}}</span>
-    <span class="what">{{with changeSubject .ChangeView}}<span class="detail asset">{{.}}</span>{{else}}<span class="detail"{{with .Title}} title="{{.}}"{{end}}>{{.Text}}</span>{{end}}{{if hasDetail .Kind}}<a class="view" href="/changes/{{.ID}}">{{if eq .Kind "announcement"}}read{{else}}view diff{{end}}</a>{{end}}</span></li>{{end}}
+    <span class="what">{{with changeSubject .ChangeView}}<span class="detail asset">{{template "asset" .}}</span>{{else}}<span class="detail"{{with .Title}} title="{{.}}"{{end}}>{{.Text}}</span>{{end}}{{if hasDetail .Kind}}<a class="view" href="/changes/{{.ID}}">{{if eq .Kind "announcement"}}read{{else}}view diff{{end}}</a>{{end}}</span></li>{{end}}
 
 {{/* A list of changes (feedRow): several instruction changes at once as one
    row, a busy day's folded under a count. */}}

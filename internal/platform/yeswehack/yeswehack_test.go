@@ -380,6 +380,12 @@ func TestFetchScopeDetail(t *testing.T) {
 	if fmt.Sprint(d.Rewards) != fmt.Sprint(want) {
 		t.Errorf("rewards = %v\nwant %v", d.Rewards, want)
 	}
+	// Each asset names the row of its value, where there is one.
+	for i, want := range []string{"Asset value: critical", "", "Asset value: high", "", "", ""} {
+		if es[i].RewardGroup != want {
+			t.Errorf("%s: reward group %q, want %q", es[i].Identifier, es[i].RewardGroup, want)
+		}
+	}
 }
 
 func TestRewardGridFallbacks(t *testing.T) {

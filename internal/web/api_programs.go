@@ -317,7 +317,7 @@ func (s *server) apiProgramDetail(w http.ResponseWriter, r *http.Request, v2 boo
 	}
 	for _, e := range p.Entries {
 		ej := apiScopeEntry{e.InScope, e.AssetType, e.PlatformAssetType, e.Identifier, e.BountyEligible, e.Credentials, e.MaxSeverity,
-			e.Instruction, e.FirstSeenAt, e.AddedAt, e.RemovedAt, []apiScopeTarget{}}
+			e.RewardGroup, e.Instruction, e.FirstSeenAt, e.AddedAt, e.RemovedAt, []apiScopeTarget{}}
 		for _, t := range e.Targets {
 			ej.Targets = append(ej.Targets, apiScopeTarget{t.Kind, t.Value})
 		}

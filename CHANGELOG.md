@@ -5,6 +5,26 @@ the API under `/api/v1` and `/api/v2`, the configuration variables and the
 database (upgraded in place on start) stay compatible within a major
 version.
 
+## v1.9.0 (2026-12-29)
+
+- Bugcrowd: the website login no longer gets stuck where Bugcrowd asks for
+  the security method. A click on a button that is shown but doesn't work
+  yet was lost and never repeated; it's now made again after a few
+  seconds.
+- Changes: an asset whose name the platform has blacked out since (Bugcrowd
+  does on some programs, paused ones among them) no longer shows its old
+  name in the history. Its rows stay and say "name hidden by the platform",
+  as the program's Scope tab does: on Changes, the program's page, the hunt
+  board, the Atom feeds, the API and `huntdeck changes`. Seeds leave the
+  names out too. Once the platform shows a name again, it's back everywhere.
+- API, a program's Scope tab: which row of the bounty table an asset is in,
+  as `reward_group` with each scope entry and as a column where a program
+  pays its assets by group. Bugcrowd's groups are filled in as each scope
+  is next downloaded, within a week (`huntdeck poll --platform bc
+  --refetch-scope` does it now).
+- Intigriti: Tier 4 and Tier 5 were called Tier 6 and Tier 7 in bounty
+  tables. The upgrade corrects them, in the history too.
+
 ## v1.8.1 (2026-12-26)
 
 - Reports, notifications: a HackerOne report's state has HackerOne's own

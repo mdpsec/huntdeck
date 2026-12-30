@@ -201,6 +201,7 @@ type apiScopeEntry struct {
 	BountyEligible bool             `json:"bounty_eligible"`
 	Credentials    bool             `json:"test_credentials"`
 	MaxSeverity    string           `json:"max_severity,omitempty"`
+	RewardGroup    string           `json:"reward_group,omitempty" doc:"The row of the bounty table (program_stats.rewards) the entry is in: the text of that row's scope. Left out where the platform doesn't say, or the entry is in no row."`
 	Instruction    string           `json:"instruction,omitempty"`
 	FirstSeenAt    time.Time        `json:"first_seen_at"`
 	AddedAt        *time.Time       `json:"added_at,omitempty"`

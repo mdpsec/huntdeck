@@ -380,17 +380,20 @@ func boardDiffs(changes []store.BoardChange, limit int) ([]boardDiff, int) {
 		case store.ChangeScopeAdded:
 			if c.Field == "out_of_scope" { // more exclusions: a scope edit, not new surface
 				d.Edited++
-				line = boardLine{Class: "mod", Text: c.NewValue + "  (out of scope)"}
+				line = boardLine{Class: "mod", Text: assetText(c.NewValue) + "  (out of scope)"}
 				break
 			}
 			d.Added++
-			line = boardLine{Class: "add", Text: c.NewValue}
+			line = boardLine{Class: "add", Text: assetText(c.NewValue)}
 		case store.ChangeScopeRemoved:
 			d.Removed++
-			line = boardLine{Class: "del", Text: c.OldValue}
+			line = boardLine{Class: "del", Text: assetText(c.OldValue)}
 		case store.ChangeScopeUpdated:
 			d.Edited++
-			line = boardLine{Class: "mod", Text: strings.TrimSpace(c.Identifier + "  " + strings.ReplaceAll(c.Field, "_", " ") + " " + c.OldValue + " → " + c.NewValue)}
+			line = boardLine{Class: "mod", Text: strings.TrimSpace(assetText(c.Identifier) + "  " + strings.ReplaceAll(c.Field, "_", " "))}
+			if old, cur := assetText(c.OldValue), assetText(c.NewValue); old != cur { // else both are hidden names
+				line.Text += " " + old + " → " + cur
+			}
 		case store.ChangeProgramAdded:
 			d.NewProgram = true
 			line = boardLine{Class: "add", Text: "program listed"}

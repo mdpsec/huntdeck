@@ -28,11 +28,11 @@ type scopeView struct {
 	AllURL   string
 	OrderURL string
 	ClearURL string // without the type and search
-	// Bounty and Severity show those columns; a column whose rows all say
-	// the same is left out and Same says what that is ("All
+	// Bounty, Severity and Group show those columns; a column whose rows
+	// all say the same is left out and Same says what that is ("All
 	// bounty-eligible, up to critical").
-	Bounty, Severity bool
-	Same             string
+	Bounty, Severity, Group bool
+	Same                    string
 	// Hidden are the filter form's other choices.
 	Hidden []param
 }
@@ -105,7 +105,7 @@ func (d *programData) scopeView(r *http.Request) scopeView {
 				URL: scopeURL(v.Show, t, v.Query, v.Order, false)})
 		}
 	}
-	v.Bounty, v.Severity, v.Same = sameColumns(list)
+	v.Bounty, v.Severity, v.Group, v.Same = sameColumns(list)
 
 	needle := strings.ToLower(v.Query)
 	for _, e := range list {
@@ -150,16 +150,20 @@ func assetTypeLabel(t string) string {
 	return upperFirst(strings.ReplaceAll(t, "_", " "))
 }
 
-// sameColumns says whether the Bounty and Severity columns tell the rows
-// apart; for a column that doesn't, same says what every row has.
-func sameColumns(list []store.EntryView) (bounty, severity bool, same string) {
+// sameColumns says whether the Bounty, Severity and Reward group columns
+// tell the rows apart; for a column that doesn't, same says what every row
+// has. Reward groups the rows show anyway get no column (ownGroup).
+func sameColumns(list []store.EntryView) (bounty, severity, group bool, same string) {
 	if len(list) == 0 {
-		return true, true, ""
+		return true, true, false, ""
 	}
 	for _, e := range list[1:] {
 		bounty = bounty || e.BountyEligible != list[0].BountyEligible
 		severity = severity || e.MaxSeverity != list[0].MaxSeverity
+		group = group || e.RewardGroup != list[0].RewardGroup
 	}
+	own := slices.ContainsFunc(list, ownGroup)
+	group = group && own
 	var bits []string
 	if !bounty {
 		if list[0].BountyEligible {
@@ -171,7 +175,18 @@ func sameColumns(list []store.EntryView) (bounty, severity bool, same string) {
 	if sev := list[0].MaxSeverity; !severity && sev != "" && sev != "none" {
 		bits = append(bits, "up to "+sev)
 	}
-	return bounty, severity, upperFirst(strings.Join(bits, ", "))
+	if own && !group {
+		bits = append(bits, "reward group "+list[0].RewardGroup)
+	}
+	return bounty, severity, group, upperFirst(strings.Join(bits, ", "))
+}
+
+// ownGroup reports whether an entry's reward group says something its row
+// doesn't: Intigriti's is its tier (under Severity), YesWeHack's its asset
+// value (the note), and HackerOne's rows are named after the asset.
+func ownGroup(e store.EntryView) bool {
+	return e.RewardGroup != "" && e.RewardGroup != e.MaxSeverity && e.RewardGroup != e.Instruction &&
+		!strings.EqualFold(e.RewardGroup, e.Identifier)
 }
 
 // scopeURL links to the Scope tab with these choices.

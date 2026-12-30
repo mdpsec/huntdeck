@@ -173,9 +173,8 @@ func (s *Syncer) syncOneScope(ctx context.Context, p platform.Platform, runID, p
 		if err := recordDetail(ctx, tx, runID, row, detail); err != nil {
 			return err
 		}
-		cvss := cvssOf(keyed)
 		if row.ScopeHash == programHash && row.ScopeSyncedAt != nil {
-			if err := tx.SetEntryCVSS(ctx, programID, cvss); err != nil {
+			if err := setUntracked(ctx, tx, programID, keyed); err != nil {
 				return err
 			}
 			return tx.SetScopeSynced(ctx, programID, programHash) // unchanged: one tiny write
@@ -266,11 +265,24 @@ func (s *Syncer) syncOneScope(ctx context.Context, p platform.Platform, runID, p
 		if err := tx.RefreshScopeCounts(ctx, programID); err != nil {
 			return err
 		}
-		if err := tx.SetEntryCVSS(ctx, programID, cvss); err != nil {
+		if err := setUntracked(ctx, tx, programID, keyed); err != nil {
 			return err
 		}
 		return tx.SetScopeSynced(ctx, programID, programHash)
 	})
+}
+
+// setUntracked stores what the entries say that isn't tracked as a scope
+// change: no change is recorded for it, and no entry counts as updated.
+func setUntracked(ctx context.Context, tx *store.Tx, programID int64, keyed []keyedEntry) error {
+	if err := tx.SetEntryCVSS(ctx, programID, cvssOf(keyed)); err != nil {
+		return err
+	}
+	groups := make(map[string]string, len(keyed))
+	for _, k := range keyed {
+		groups[k.key] = k.entry.RewardGroup
+	}
+	return tx.SetEntryRewardGroups(ctx, programID, groups)
 }
 
 // cvssOf is the entries' CVSS requirements by key: every entry's when any

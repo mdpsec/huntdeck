@@ -255,21 +255,23 @@ type versionDoc struct {
 // scopeGroup is one group of a brief's targets, with its reward range.
 // Pending invitations carry the same groups (invites.go).
 type scopeGroup struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	InScope     bool   `json:"inScope"`
-	RewardRange *struct {
-		P1    *int `json:"p1MaxCents"`
-		P2    *int `json:"p2MaxCents"`
-		P3    *int `json:"p3MaxCents"`
-		P4    *int `json:"p4MaxCents"`
-		P5    *int `json:"p5MaxCents"`
-		P1Min *int `json:"p1MinCents"`
-		P2Min *int `json:"p2MinCents"`
-		P3Min *int `json:"p3MinCents"`
-		P4Min *int `json:"p4MinCents"`
-	} `json:"rewardRange"`
-	Targets []targetJSON `json:"targets"`
+	ID          string           `json:"id"`
+	Name        string           `json:"name"`
+	InScope     bool             `json:"inScope"`
+	RewardRange *rewardRangeJSON `json:"rewardRange"`
+	Targets     []targetJSON     `json:"targets"`
+}
+
+type rewardRangeJSON struct {
+	P1    *int `json:"p1MaxCents"`
+	P2    *int `json:"p2MaxCents"`
+	P3    *int `json:"p3MaxCents"`
+	P4    *int `json:"p4MaxCents"`
+	P5    *int `json:"p5MaxCents"`
+	P1Min *int `json:"p1MinCents"`
+	P2Min *int `json:"p2MinCents"`
+	P3Min *int `json:"p3MinCents"`
+	P4Min *int `json:"p4MinCents"`
 }
 
 type targetJSON struct {
@@ -293,12 +295,15 @@ func (vd versionDoc) entries() []platform.ScopeEntry {
 				paid = paid || (v != nil && *v > 0)
 			}
 		}
+		row, _ := g.rewardRow()
 		for _, t := range g.Targets {
 			id := g.ID + ":" + t.ID
 			if t.GroupTarget != nil && t.GroupTarget.ID != "" {
 				id = t.GroupTarget.ID
 			}
-			out = append(out, t.entry(id, g.InScope, g.InScope && paid))
+			e := t.entry(id, g.InScope, g.InScope && paid)
+			e.RewardGroup = row.Scope
+			out = append(out, e)
 		}
 	}
 	return out

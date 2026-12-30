@@ -215,8 +215,10 @@ to the container. If you couldn't run something, say so.
   edit one that has shipped. A new table or column is also listed in
   `internal/store/seedspec.go` as copied into seeds (public platform data
   only) or left out (anything of the user's); `TestSeedSpecCoversSchema`
-  fails until it is. Timestamps in UTC, RFC 3339. One program's writes in
-  one transaction.
+  fails until it is. A query that returns a change's old or new value
+  selects it through `shownValue` (`internal/store/hiddennames.go`), which
+  leaves out names a platform has blacked out since. Timestamps in UTC,
+  RFC 3339. One program's writes in one transaction.
 - Tests are table-driven. Platform clients are tested against `httptest`
   servers replaying fixtures (pagination, 429, 5xx, auth failure, partial
   failure); the sync engine with `internal/platform/fake`, including "a

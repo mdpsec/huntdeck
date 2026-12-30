@@ -358,13 +358,19 @@ func (d programDetail) rewards() []platform.RewardRow {
 		grid  *rewardGrid
 	}{{"VERY_LOW", d.GridVeryLow}, {"LOW", d.GridLow}, {"MEDIUM", d.GridMedium}, {"HIGH", d.GridHigh}, {"CRITICAL", d.GridCritical}} {
 		if used[t.value] && t.grid.paid() {
-			out = append(out, t.grid.row("Asset value: "+strings.ToLower(strings.ReplaceAll(t.value, "_", " "))))
+			out = append(out, t.grid.row(valueName(t.value)))
 		}
 	}
 	if len(out) == 0 && d.GridDefault.paid() {
 		out = append(out, d.GridDefault.row(""))
 	}
 	return out
+}
+
+// valueName names an asset value ("VERY_LOW") as its reward row and its
+// assets' notes do.
+func valueName(v string) string {
+	return "Asset value: " + strings.ToLower(strings.ReplaceAll(v, "_", " "))
 }
 
 func (g *rewardGrid) paid() bool {
@@ -383,6 +389,10 @@ func (g *rewardGrid) row(scope string) platform.RewardRow {
 
 func (d programDetail) entries() []platform.ScopeEntry {
 	out := make([]platform.ScopeEntry, 0, len(d.Scopes)+len(d.OutOfScope))
+	rows := map[string]bool{} // an asset value may have no row: its grid pays nothing
+	for _, r := range d.rewards() {
+		rows[r.Scope] = true
+	}
 	for _, s := range d.Scopes {
 		ident := strings.TrimSpace(s.Scope)
 		e := platform.ScopeEntry{
@@ -393,7 +403,10 @@ func (d programDetail) entries() []platform.ScopeEntry {
 			BountyEligible:    d.Bounty,
 		}
 		if s.AssetValue != "" {
-			e.Instruction = "Asset value: " + strings.ToLower(strings.ReplaceAll(s.AssetValue, "_", " "))
+			e.Instruction = valueName(s.AssetValue)
+			if rows[e.Instruction] {
+				e.RewardGroup = e.Instruction
+			}
 		}
 		out = append(out, e)
 	}

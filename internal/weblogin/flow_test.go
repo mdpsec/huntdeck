@@ -185,6 +185,48 @@ func TestFlowStuck(t *testing.T) {
 	}
 }
 
+// An act is done again when the page stays at its step only with Again
+// set, and a few times at most.
+func TestFlowAgain(t *testing.T) {
+	if _, err := browser.Find(""); err != nil {
+		t.Skip("no Chrome:", err)
+	}
+	for _, tt := range []struct {
+		name  string
+		again time.Duration
+		takes int // the time that moves the page on; 0 none does
+		want  int
+		stays bool
+	}{
+		{"moves on at once", 50 * time.Millisecond, 1, 1, false},
+		{"the first two are lost", 50 * time.Millisecond, 3, 3, false},
+		{"gives up", 50 * time.Millisecond, 0, 1 + againMax, true},
+		{"never without Again", 0, 0, 1, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := loginSite(t, "", "")
+			host := NewHost(Chrome{Headless: true})
+			defer func() { _ = host.Close() }()
+			f := testFlow(srv, nil)
+			f.Timeout, f.StepWait = 12*time.Second, 12*time.Second
+			did := 0
+			f.Acts = map[string]Act{"email": {Again: tt.again, Do: func(ctx context.Context, p Page) error {
+				if did++; did == tt.takes {
+					return p.Eval(ctx, `location.href = '/home'; undefined`, nil)
+				}
+				return nil
+			}}}
+			err := f.Run(context.Background(), host, "again", nil)
+			if stays := err != nil && strings.Contains(err.Error(), "the page stayed at email"); stays != tt.stays || !tt.stays && err != nil {
+				t.Errorf("err %v, want it stayed at email: %v", err, tt.stays)
+			}
+			if did != tt.want {
+				t.Errorf("done %d times, want %d", did, tt.want)
+			}
+		})
+	}
+}
+
 // TestHostSharesOneBrowser: logins and Show use one Chrome, a tab each.
 func TestHostSharesOneBrowser(t *testing.T) {
 	if _, err := browser.Find(""); err != nil {

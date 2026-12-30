@@ -156,7 +156,7 @@ func (t seedTable) copySQL(from, to string, o SeedOptions) string {
 	for i, c := range t.Cols {
 		cols[i], exprs[i] = c, c
 		if name, expr, ok := strings.Cut(c, "="); ok {
-			cols[i], exprs[i] = name, expr
+			cols[i], exprs[i] = name, strings.ReplaceAll(expr, "{src}", from)
 		}
 	}
 	verb := "INSERT"

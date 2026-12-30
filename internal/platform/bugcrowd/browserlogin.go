@@ -16,6 +16,11 @@ const who = "bugcrowd: website login"
 // WebHome is the page the login browser's Bugcrowd tab opens at.
 const WebHome = defaultBaseURL + "/dashboard"
 
+// clickAgain is how long Okta's page may take to answer a click on a
+// link or button before it counts as lost: Okta shows them before they
+// work.
+const clickAgain = 8 * time.Second
+
 // browserLogin signs in with Chrome, in the shared login browser, as a
 // person would on Bugcrowd's Okta page: the email with "Remember me"
 // ticked, the password, then the authenticator app's code (Bugcrowd may
@@ -89,7 +94,10 @@ func (c *Client) browserLogin(ctx context.Context) error {
 			// Okta asks for a passkey (security key or biometric) first
 			// where the account has one: Chrome can't give it, so another
 			// method is picked instead.
-			"switch": {Sends: "the switch to another method", Repeatable: true, Do: func(ctx context.Context, p weblogin.Page) error {
+			"switch": {Sends: "the switch to another method", Repeatable: true, Again: clickAgain, Do: func(ctx context.Context, p weblogin.Page) error {
+				if err := p.Settle(ctx, time.Second); err != nil {
+					return err
+				}
 				var ok bool
 				if err := p.Eval(ctx, `(() => { const l = `+bcSwitch+`; if (!l) return false; l.setAttribute('data-huntdeck', 'switch'); return true })()`, &ok); err != nil {
 					return err
@@ -99,7 +107,10 @@ func (c *Client) browserLogin(ctx context.Context) error {
 				}
 				return p.Click(ctx, `[data-huntdeck=switch]`)
 			}},
-			"choose": {Sends: "the choice of authenticator", Repeatable: true, Do: func(ctx context.Context, p weblogin.Page) error {
+			"choose": {Sends: "the choice of authenticator", Repeatable: true, Again: clickAgain, Do: func(ctx context.Context, p weblogin.Page) error {
+				if err := p.Settle(ctx, time.Second); err != nil {
+					return err
+				}
 				// The authenticator app, by its row's name: Google
 				// Authenticator, or "Bugcrowd Legacy OTP" from before Okta.
 				// A row is the Select button's nearest container that
