@@ -144,6 +144,7 @@ func TestAPIResponsesFitSchemas(t *testing.T) {
 		{"POST", "/api/v1/match", "shop.acme.example\nadmin.acme.example\n192.0.2.7\nnothing.invalid\n", 200, "BulkMatch"},
 		{"GET", "/api/v1/changes?since=3650d", "", 200, "ChangeList"},
 		{"GET", "/api/v1/changes?since=3650d&kind=scope_added", "", 200, "ChangeList"},
+		{"GET", "/api/v1/changes?since=3650d&kind=scope_added&field=in_scope", "", 200, "ChangeList"},
 		{"GET", "/api/v1/changes?since=3650d&program=fake/acme", "", 200, "ChangeList"},
 		{"GET", "/api/v1/changes?program=fake/missing", "", 404, "Error"},
 		{"GET", "/api/v1/changes?program=acme", "", 404, "Error"},

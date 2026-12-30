@@ -29,6 +29,7 @@ curl -s "http://127.0.0.1:8080/api/v1/stats?sort=perreport&bounty=1"     # progr
 curl -s "http://127.0.0.1:8080/api/v1/stats/platforms"     # the Stats page: every platform, with a year of months
 curl -s "http://127.0.0.1:8080/api/v1/stats/platforms/hackerone?limit=20"     # a platform and its programs
 curl -s "http://127.0.0.1:8080/api/v1/changes?since=24h"
+curl -s "http://127.0.0.1:8080/api/v1/changes?since=24h&kind=scope_added&field=in_scope"   # new assets in scope, without new exclusions
 curl -s "http://127.0.0.1:8080/api/v1/match?host=app.example.com"
 curl -s "http://127.0.0.1:8080/api/v1/targets?kind=wildcards&sort=best"   # newest, most promising first
 subfinder -d example.com -silent | curl -s --data-binary @- "http://127.0.0.1:8080/api/v1/match?format=txt"   # keep the in-scope hosts
@@ -38,6 +39,15 @@ curl -s "http://127.0.0.1:8080/api/v1/status"
 curl -s -X POST "http://127.0.0.1:8080/api/v1/poll/hackerone?mode=quick"
 curl -s -X POST "http://127.0.0.1:8080/api/v1/poll/bugcrowd?mode=reports"   # only your reports, now (Update all)
 ```
+
+**Scope changes.** `kind=scope_added` and `kind=scope_removed` cover both
+sides of a program's scope: `field` is `in_scope` for an asset you may
+test, `out_of_scope` for an exclusion. Add `field=in_scope` to
+`/api/v1/changes` before you act on new assets. An asset moved from one
+side to the other isn't added again: it's a `scope_updated` change with
+`field` `in_scope` and `new_value` `true` (now in scope) or `false`. To
+catch those too, ask for `kind=scope_added,scope_updated&field=in_scope`
+and skip the ones whose `new_value` is `false`.
 
 **Hidden names.** A platform can black out an asset's name (`████████`;
 Bugcrowd does on some programs, paused ones among them). While it does,

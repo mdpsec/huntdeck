@@ -5,6 +5,13 @@ the API under `/api/v1` and `/api/v2`, the configuration variables and the
 database (upgraded in place on start) stay compatible within a major
 version.
 
+## v1.10.0 (2026-12-30)
+
+- API: `/api/v1/changes` takes `field`, so new assets in scope can be told
+  from new exclusions: `kind=scope_added` lists both, and
+  `kind=scope_added&field=in_scope` only the assets you may test. Without
+  `field`, answers are as before. Thanks to @iamunixtz (#9, #10).
+
 ## v1.9.0 (2026-12-29)
 
 - Bugcrowd: the website login no longer gets stuck where Bugcrowd asks for

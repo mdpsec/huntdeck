@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -72,5 +73,55 @@ func TestChangesScopeAndBountyFilters(t *testing.T) {
 	var out apiChangeListJSON
 	if err := json.Unmarshal([]byte(body), &out); err != nil || out.Total != 1 || !strings.Contains(out.Changes[0].Description+out.Changes[0].NewValue, evilAdd) {
 		t.Errorf("API changes bounty=vdp = %v %s", err, body)
+	}
+}
+
+// kind=scope_added lists new assets in scope and new exclusions; field
+// keeps to one side. An asset moved into scope is a scope_updated change,
+// which the docs' kind=scope_added,scope_updated&field=in_scope finds.
+func TestChangesAPIField(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	c := e.client()
+	const added, excluded, moved = "added.evil.example", "excluded.evil.example", "moved.evil.example"
+	poll := func(movedIn bool, more ...platform.ScopeEntry) {
+		t.Helper()
+		e.fake.SetScope("evil", append(more,
+			platform.ScopeEntry{PlatformID: "20", InScope: movedIn, AssetType: scope.AssetURL, Identifier: moved})...)
+		if _, err := e.syncer.Poll(context.Background(), e.fake, syncer.Options{Mode: syncer.ModeFull, Trigger: "manual"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	poll(false)
+	poll(true,
+		platform.ScopeEntry{PlatformID: "21", InScope: true, AssetType: scope.AssetURL, Identifier: added},
+		platform.ScopeEntry{PlatformID: "22", InScope: false, AssetType: scope.AssetURL, Identifier: excluded})
+
+	for _, tt := range []struct {
+		query string
+		want  []string
+	}{
+		{"kind=scope_added", []string{"out_of_scope " + moved, "in_scope " + added, "out_of_scope " + excluded}},
+		{"kind=scope_added&field=", []string{"out_of_scope " + moved, "in_scope " + added, "out_of_scope " + excluded}},
+		{"kind=scope_added&field=in_scope", []string{"in_scope " + added}},
+		{"kind=scope_added&field=out_of_scope", []string{"out_of_scope " + moved, "out_of_scope " + excluded}},
+		{"kind=scope_added&field=in_scope,out_of_scope", []string{"out_of_scope " + moved, "in_scope " + added, "out_of_scope " + excluded}},
+		{"kind=scope_added,scope_updated&field=in_scope", []string{"in_scope true", "in_scope " + added}},
+		{"kind=scope_added&field=nothing", nil},
+	} {
+		res, body := e.do(c, http.MethodGet, "/api/v1/changes?since=24h&program=fake/evil&"+tt.query, nil, nil)
+		var out apiChangeListJSON
+		if err := json.Unmarshal([]byte(body), &out); err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("%s = %d, %v", tt.query, res.StatusCode, err)
+		}
+		var got []string
+		for _, ch := range out.Changes {
+			got = append(got, ch.Field+" "+ch.NewValue)
+		}
+		slices.Sort(got)
+		slices.Sort(tt.want)
+		if !slices.Equal(got, tt.want) || out.Total != len(tt.want) {
+			t.Errorf("%s = %q (total %d), want %q", tt.query, got, out.Total, tt.want)
+		}
 	}
 }

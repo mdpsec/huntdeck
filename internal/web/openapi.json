@@ -2348,7 +2348,7 @@
           {
             "name": "kind",
             "in": "query",
-            "description": "Only these kinds, comma-separated.",
+            "description": "Only these kinds, comma-separated. scope_added and scope_removed cover both sides of a scope, assets in scope and exclusions: choose one with field.",
             "schema": {
               "type": "array",
               "items": {
@@ -2370,6 +2370,20 @@
               }
             },
             "example": "scope_added",
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "field",
+            "in": "query",
+            "description": "Only changes with these values of field, comma-separated. With kind=scope_added or scope_removed, the side of the scope: in_scope or out_of_scope. With kind=scope_updated, what was edited: identifier, in_scope, bounty_eligible, asset_type, max_severity or instruction. An asset moved between the sides is a scope_updated change with field in_scope and new_value true (now in scope) or false, not a scope_added one.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "example": "in_scope",
             "style": "form",
             "explode": false
           },

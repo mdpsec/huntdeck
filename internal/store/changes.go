@@ -62,6 +62,7 @@ type ChangeFilter struct {
 	Since     time.Time
 	Kinds     []string
 	NotKinds  []string // leave these kinds out
+	Fields    []string // keep only changes of these fields, if any: a scope change's side, or what was edited
 	Platform  string
 	ProgramID int64
 	Watch     []ProgramKey // keeps to these programs' changes, if any
@@ -108,6 +109,12 @@ func (s *Store) Changes(ctx context.Context, f ChangeFilter) ([]ChangeView, int,
 		conds = append(conds, "c.kind NOT IN ("+placeholders(len(f.NotKinds))+")")
 		for _, k := range f.NotKinds {
 			args = append(args, k)
+		}
+	}
+	if len(f.Fields) > 0 {
+		conds = append(conds, "c.field IN ("+placeholders(len(f.Fields))+")")
+		for _, v := range f.Fields {
+			args = append(args, v)
 		}
 	}
 	if f.Platform != "" {
